@@ -409,7 +409,7 @@ docker compose up -d
 
 - `base.group_erp_manager`（Access Rights，含 Settings／系統管理員）自動隱含此群組，`base.user_admin` 也會被直接加入。
 - 只有 `base.group_user` 的一般員工呼叫會得到 `AccessError`。
-- **API／AI bot 帳號（例如 evergreen、mujimed 的整合帳號）必須另外加入此群組**：設定 → 使用者 → 該帳號 → 「Membership Administration」選「Membership Manager」（中文介面為「會員等級管理」選「會員等級管理員」）。
+- **API／AI bot 帳號（例如與其他系統整合用的帳號）必須另外加入此群組**：設定 → 使用者 → 該帳號 → 「Membership Administration」選「Membership Manager」（中文介面為「會員等級管理」選「會員等級管理員」）。
 - 此群組隱含 `base.group_user`，不能給 portal 使用者。
 
 ```python

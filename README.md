@@ -365,7 +365,7 @@ The module creates two membership groups with chained inheritance:
 | **Silver Member** | `woow_website_auth.group_member_silver` | `base.group_portal` |
 | **Gold Member** | `woow_website_auth.group_member_gold` | `woow_website_auth.group_member_silver` |
 
-Use the partner API to manage membership tiers. **The caller must be in `woow_website_auth.group_membership_manager`** (since 18.0.1.3.1). `base.group_erp_manager` (Access Rights, therefore also Settings / system administrators) implies it and `base.user_admin` is added directly. Plain `base.group_user` employees get an `AccessError`. **API / AI bot accounts (e.g. the evergreen and mujimed integrations) must be added to this group** (Settings → Users → account → "Membership Administration" → "Membership Manager"). The group implies `base.group_user`, so it cannot be given to portal users.
+Use the partner API to manage membership tiers. **The caller must be in `woow_website_auth.group_membership_manager`** (since 18.0.1.3.1). `base.group_erp_manager` (Access Rights, therefore also Settings / system administrators) implies it and `base.user_admin` is added directly. Plain `base.group_user` employees get an `AccessError`. **API / AI bot accounts (e.g. accounts used by system integrations) must be added to this group** (Settings → Users → account → "Membership Administration" → "Membership Manager"). The group implies `base.group_user`, so it cannot be given to portal users.
 
 ```python
 # Upgrade a partner to Silver Member
