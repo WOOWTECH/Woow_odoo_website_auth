@@ -492,6 +492,12 @@ Test plans and results are documented in the `docs/plans/` directory.
 
 ## Changelog
 
+### v18.0.1.3.2 (2026-12-27) — English source, Traditional Chinese translation
+
+- Labels, help texts, views, the access-denied page and group descriptions are now English in the source; the former Chinese texts moved unchanged to `i18n/zh_TW.po`, so a zh_TW website shows the same words as before
+- Validation messages, the menu and the group names are now available in Traditional Chinese
+- **Before upgrading:** a site that never activated Traditional Chinese (zh_TW) showed the Chinese source text; it now shows English. Activate zh_TW and set it as the website / user language to keep Chinese
+
 ### v18.0.1.3.1 (2026-11-07) — security fixes (sweep 20261107-well101)
 
 | Finding | Fingerprint | Fix |

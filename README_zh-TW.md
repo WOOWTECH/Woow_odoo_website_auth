@@ -302,7 +302,7 @@ woow_website_auth/
 
 ### Website 應用程式
 
-Odoo Website 應用程式選單，Auth Rules 位於 Configuration 下方。
+Odoo Website 應用程式選單，Auth Rules（中文介面為「存取控制規則」）位於 Configuration 下方。
 
 <p align="center">
   <img src="docs/screenshots/04_website_app.png" alt="Website 應用程式" width="720"/>
@@ -364,7 +364,7 @@ docker compose up -d
 
 ### 安裝驗證
 
-安裝後前往 **Website > Configuration > Auth Rules**，若看到規則列表（空白），代表安裝成功。
+安裝後前往 **Website > Configuration > Auth Rules**（中文介面為「存取控制規則」），若看到規則列表（空白），代表安裝成功。
 
 ---
 
@@ -409,7 +409,7 @@ docker compose up -d
 
 - `base.group_erp_manager`（Access Rights，含 Settings／系統管理員）自動隱含此群組，`base.user_admin` 也會被直接加入。
 - 只有 `base.group_user` 的一般員工呼叫會得到 `AccessError`。
-- **API／AI bot 帳號（例如 evergreen、mujimed 的整合帳號）必須另外加入此群組**：設定 → 使用者 → 該帳號 → 「Membership Administration」選「Membership Manager」。
+- **API／AI bot 帳號（例如 evergreen、mujimed 的整合帳號）必須另外加入此群組**：設定 → 使用者 → 該帳號 → 「Membership Administration」選「Membership Manager」（中文介面為「會員等級管理」選「會員等級管理員」）。
 - 此群組隱含 `base.group_user`，不能給 portal 使用者。
 
 ```python
@@ -556,6 +556,12 @@ sequence=20  /appointment/vip  → group: Gold Member
 ---
 
 ## 更新日誌
+
+### v18.0.1.3.2 (2026-12-27) — 原文改英文，補繁體中文翻譯
+
+- 欄位、說明、後台畫面、存取受限頁與群組說明的原文改為英文；原本的中文一字不改移到 `i18n/zh_TW.po`，繁體中文網站看到的字樣與先前相同
+- 驗證錯誤訊息、選單與群組名稱補上繁體中文
+- **升級前請確認：** 沒有啟用繁體中文（zh_TW）的站台，以前會直接看到中文原文，升級後改看到英文；要維持中文，請啟用 zh_TW 並設為網站／使用者語言
 
 ### v18.0.1.3.1 (2026-11-07) — 安全修補（security sweep 20261107-well101）
 

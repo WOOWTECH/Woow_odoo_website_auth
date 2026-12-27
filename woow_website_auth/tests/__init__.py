@@ -4,3 +4,4 @@ from . import test_rule_validation
 from . import test_membership
 from . import test_http_gate
 from . import test_event_alias
+from . import test_translations
