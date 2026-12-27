@@ -1,0 +1,449 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* woow_website_auth
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 18.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-25 00:00+0000\n"
+"PO-Revision-Date: 2026-12-25 00:00+0000\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: zh_TW\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#. module: woow_website_auth
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.access_denied_page
+msgid "<i class=\"fa fa-home me-1\"/> Homepage"
+msgstr "<i class=\"fa fa-home me-1\"/> 返回首頁"
+
+#. module: woow_website_auth
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.access_denied_page
+msgid "<i class=\"fa fa-sign-out me-1\"/> Log Out and Switch Account"
+msgstr "<i class=\"fa fa-sign-out me-1\"/> 登出並切換帳號"
+
+#. module: woow_website_auth
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_form
+msgid "Access Control"
+msgstr "存取控制"
+
+#. module: woow_website_auth
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.access_denied_page
+msgid "Access Restricted"
+msgstr "存取受限"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__active
+msgid "Active"
+msgstr "啟用"
+
+#. module: woow_website_auth
+#: model:ir.model.fields.selection,name:woow_website_auth.selection__woow_website_auth_rule__auth_mode__signed_in
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_search
+msgid "Any Signed-in User"
+msgstr "任何登入用戶"
+
+#. module: woow_website_auth
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_search
+msgid "Archived"
+msgstr "已封存"
+
+#. module: woow_website_auth
+#: model:ir.actions.act_window,name:woow_website_auth.woow_website_auth_rule_action
+#: model:ir.ui.menu,name:woow_website_auth.menu_woow_website_auth_rule
+msgid "Auth Rules"
+msgstr "存取控制規則"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__auth_mode
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_search
+msgid "Authentication Mode"
+msgstr "驗證模式"
+
+#. module: woow_website_auth
+#: model:ir.module.category,description:woow_website_auth.module_category_membership_administration
+msgid "Can upgrade or downgrade membership levels (Silver / Gold)"
+msgstr "可升級／降級會員等級（Silver／Gold）"
+
+#. module: woow_website_auth
+#: model:res.groups,comment:woow_website_auth.group_membership_manager
+msgid ""
+"Can upgrade or downgrade the membership level of portal users through the membership actions of res.partner (including JSON-RPC call_kw). API / AI bot accounts must be added to this group."
+msgstr ""
+"可透過 res.partner 的會員 action（含 JSON-RPC call_kw）升級／降級 portal 使用者的會員等級。API／AI bot 帳號需加入此群組。"
+
+#. module: woow_website_auth
+#: model:ir.model,name:woow_website_auth.model_res_partner
+msgid "Contact"
+msgstr "聯絡人"
+
+#. module: woow_website_auth
+#: model_terms:ir.actions.act_window,help:woow_website_auth.woow_website_auth_rule_action
+msgid "Create your first access rule"
+msgstr "建立第一條存取控制規則"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__create_uid
+msgid "Created by"
+msgstr "建立人員"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__create_date
+msgid "Created on"
+msgstr "建立於"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid "Custom redirect requires a URL. Rule: %s"
+msgstr "選擇「導向自訂 URL」時必須填寫導向 URL。規則：%s"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__deny_action
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_form
+msgid "Deny Action"
+msgstr "拒絕行為"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__display_name
+msgid "Display Name"
+msgstr "顯示名稱"
+
+#. module: woow_website_auth
+#: model:ir.model.fields.selection,name:woow_website_auth.selection__woow_website_auth_rule__page_type__dynamic
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_search
+msgid "Dynamic Page"
+msgstr "動態頁面"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid "Dynamic page rules require a URL prefix. Rule: %s"
+msgstr "動態頁面規則必須填寫 URL 前綴。規則：%s"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,help:woow_website_auth.field_woow_website_auth_rule__sequence
+msgid ""
+"Dynamic pages: when several rules match, the longest URL prefix wins; this order only breaks ties between prefixes of the same length (lower number = higher priority). Static pages: this order applies when the same page has several rules. Drag to reorder."
+msgstr ""
+"動態頁面：多條規則命中時以最長的 URL 前綴優先，前綴長度相同時才依此排序（數字越小優先級越高）；靜態頁面：同一頁面有多條規則時依此排序。拖曳可調整順序"
+
+#. module: woow_website_auth
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_form
+msgid "General Settings"
+msgstr "基本設定"
+
+#. module: woow_website_auth
+#: model:res.groups,name:woow_website_auth.group_member_gold
+msgid "Gold Member"
+msgstr "金級會員"
+
+#. module: woow_website_auth
+#: model:res.groups,comment:woow_website_auth.group_member_gold
+msgid ""
+"Gold members; inherits Silver access (Portal is included automatically)"
+msgstr "金級會員，繼承 Silver 權限（自動包含 Portal）"
+
+#. module: woow_website_auth
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_search
+msgid "Group By"
+msgstr "分組"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__group_ids
+msgid "Group List"
+msgstr "群組清單"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid "Group auth mode requires selecting a group. Rule: %s"
+msgstr "驗證模式為「指定群組」時必須選擇一個群組。規則：%s"
+
+#. module: woow_website_auth
+#: model:ir.model,name:woow_website_auth.model_ir_http
+msgid "HTTP Routing"
+msgstr "HTTP 路由"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__id
+msgid "ID"
+msgstr "ID"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__write_uid
+msgid "Last Updated by"
+msgstr "最後更新者"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__write_date
+msgid "Last Updated on"
+msgstr "最後更新於"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,help:woow_website_auth.field_woow_website_auth_rule__website_id
+msgid "Leave empty to apply the rule to all websites"
+msgstr "留空代表適用於所有網站"
+
+#. module: woow_website_auth
+#: model_terms:ir.actions.act_window,help:woow_website_auth.woow_website_auth_rule_action
+msgid ""
+"Manage access to your website pages here. You can set access rules for dynamic pages (URL prefix) or static pages."
+msgstr "在這裡管理網站頁面的存取控制。您可以設定動態頁面（URL 前綴）或靜態頁面的權限規則。"
+
+#. module: woow_website_auth
+#: model:ir.module.category,description:woow_website_auth.module_category_membership
+msgid "Manage membership levels"
+msgstr "會員等級管理"
+
+#. module: woow_website_auth
+#: model:ir.module.category,name:woow_website_auth.module_category_membership
+msgid "Membership"
+msgstr "會員"
+
+#. module: woow_website_auth
+#: model:ir.module.category,name:woow_website_auth.module_category_membership_administration
+msgid "Membership Administration"
+msgstr "會員等級管理"
+
+#. module: woow_website_auth
+#: model:res.groups,name:woow_website_auth.group_membership_manager
+msgid "Membership Manager"
+msgstr "會員等級管理員"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid "Multi-group auth mode requires at least one group. Rule: %s"
+msgstr "驗證模式為「多群組」時至少要選擇一個群組。規則：%s"
+
+#. module: woow_website_auth
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_search
+msgid "Multiple Groups"
+msgstr "多群組"
+
+#. module: woow_website_auth
+#: model:ir.model.fields.selection,name:woow_website_auth.selection__woow_website_auth_rule__auth_mode__multi_group
+msgid "Multiple Groups (Any)"
+msgstr "多群組（任一）"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/res_partner.py:0
+msgid "Only membership managers can modify membership levels."
+msgstr "只有會員等級管理員可以變更會員等級。"
+
+#. module: woow_website_auth
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_form
+msgid "Page Settings"
+msgstr "頁面設定"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__page_type
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_search
+msgid "Page Type"
+msgstr "頁面類型"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__display_path
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_tree
+msgid "Path"
+msgstr "路徑"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__redirect_url
+msgid "Redirect URL"
+msgstr "導向 URL"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid "Redirect URL contains a dangerous scheme (%(scheme)s). Rule: %(rule)s"
+msgstr "導向 URL 含有危險的通訊協定（%(scheme)s）。規則：%(rule)s"
+
+#. module: woow_website_auth
+#: model:ir.model.fields.selection,name:woow_website_auth.selection__woow_website_auth_rule__deny_action__redirect_custom
+msgid "Redirect to Custom URL"
+msgstr "導向自訂 URL"
+
+#. module: woow_website_auth
+#: model:ir.model.fields.selection,name:woow_website_auth.selection__woow_website_auth_rule__deny_action__redirect_login
+msgid "Redirect to Login Page"
+msgstr "導向登入頁"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__name
+msgid "Rule Name"
+msgstr "規則名稱"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,help:woow_website_auth.field_woow_website_auth_rule__website_page_id
+msgid "Select the static page to protect"
+msgstr "選擇要保護的靜態頁面"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__sequence
+msgid "Sequence"
+msgstr "排序"
+
+#. module: woow_website_auth
+#: model:ir.model.fields.selection,name:woow_website_auth.selection__woow_website_auth_rule__deny_action__render_403
+msgid "Show 403 Page"
+msgstr "顯示 403 頁面"
+
+#. module: woow_website_auth
+#: model:res.groups,name:woow_website_auth.group_member_silver
+msgid "Silver Member"
+msgstr "銀級會員"
+
+#. module: woow_website_auth
+#: model:res.groups,comment:woow_website_auth.group_member_silver
+msgid "Silver members; inherits Portal access"
+msgstr "銀級會員，繼承 Portal 權限"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__group_id
+#: model:ir.model.fields.selection,name:woow_website_auth.selection__woow_website_auth_rule__auth_mode__group
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_search
+msgid "Specific Group"
+msgstr "指定群組"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__website_page_id
+#: model:ir.model.fields.selection,name:woow_website_auth.selection__woow_website_auth_rule__page_type__static
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_search
+msgid "Static Page"
+msgstr "靜態頁面"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid "Static page rules require selecting a page. Rule: %s"
+msgstr "靜態頁面規則必須選擇一個頁面。規則：%s"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid "Static pages do not support multi-group auth mode. Rule: %s"
+msgstr "靜態頁面不支援「多群組」驗證模式。規則：%s"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__path_prefix
+msgid "URL Prefix"
+msgstr "URL 前綴"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"URL prefix \"/\" is not allowed: it would only match the homepage, not the whole site. Use a static page rule for the homepage. Rule: %s"
+msgstr "URL 前綴不可為「/」：它只會匹配首頁，不會涵蓋整個網站。首頁請改用靜態頁面規則。規則：%s"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"URL prefix %(prefix)s is under a path that is never intercepted (backend, assets, sitemap, login…), so the rule would have no effect. Rule: %(rule)s"
+msgstr ""
+"URL 前綴 %(prefix)s 位於永不攔截的路徑下（後台、靜態資源、sitemap、登入頁等），這條規則不會生效。規則：%(rule)s"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"URL prefix must not contain \"?\" or \"#\" (query strings and fragments are not matched). Rule: %s"
+msgstr "URL 前綴不可包含「?」或「#」（不會比對查詢參數與錨點）。規則：%s"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"URL prefix must not contain empty segments (\"//\") or a trailing \"/\". Rule: %s"
+msgstr "URL 前綴不可包含空白區段（「//」），結尾也不可為「/」。規則：%s"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid "URL prefix must not contain whitespace. Rule: %s"
+msgstr "URL 前綴不可包含空白字元。規則：%s"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid "URL prefix must start with /. Rule: %s"
+msgstr "URL 前綴必須以「/」開頭。規則：%s"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,help:woow_website_auth.field_woow_website_auth_rule__path_prefix
+msgid ""
+"Used for dynamic pages, e.g. /appointment.\n"
+"Matching respects path boundaries and is case-sensitive: /event matches /event and /event/..., but not /eventx; other route aliases of the same controller (e.g. /events, /events/page/2) follow this rule too.\n"
+"When several rules match the same path, the longest prefix wins; the sequence only breaks ties. All rules picked for the request path and its aliases must be passed.\n"
+"A trailing / is removed on save; the prefix cannot be / and cannot contain ?, # or whitespace."
+msgstr ""
+"動態頁面使用，例如 /appointment。\n"
+"比對有邊界且區分大小寫：/event 匹配 /event 與 /event/...，不匹配 /eventx；同一個 controller 的其他路由別名（例如 /events、/events/page/2）也會一併套用此規則。\n"
+"同一條路徑有多條規則命中時，最長的前綴優先；長度相同時才依排序。請求路徑與各別名各自選出的規則必須全部通過。\n"
+"存檔時會去掉尾端的 /；不可為 /，不可含 ?、# 或空白。"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,help:woow_website_auth.field_woow_website_auth_rule__group_ids
+msgid ""
+"Used when the authentication mode is \"Multiple Groups (Any)\"; a user in any of these groups is allowed"
+msgstr "auth_mode 為「多群組」時使用，用戶屬於任一群組即可通過"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,help:woow_website_auth.field_woow_website_auth_rule__group_id
+msgid "Used when the authentication mode is \"Specific Group\""
+msgstr "auth_mode 為「指定群組」時使用"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,help:woow_website_auth.field_woow_website_auth_rule__redirect_url
+msgid ""
+"Used when the deny action is \"Redirect to Custom URL\", e.g. /membership/upgrade"
+msgstr "deny_action 為「導向自訂 URL」時使用，例如 /membership/upgrade"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__website_id
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_search
+msgid "Website"
+msgstr "網站"
+
+#. module: woow_website_auth
+#: model:ir.model,name:woow_website_auth.model_woow_website_auth_rule
+msgid "Website Page Access Rule"
+msgstr "網站頁面存取控制規則"
+
+#. module: woow_website_auth
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.access_denied_page
+msgid ""
+"Your account does not have permission to access this page.<br/>\n"
+"                        To request access, please contact the administrator."
+msgstr ""
+"您的帳號目前沒有權限存取此頁面。<br/>\n"
+"                        如需開通存取權限，請聯繫管理員。"
+
+#. module: woow_website_auth
+#: model:ir.module.module,shortdesc:base.module_woow_website_auth
+msgid "Woow Website Auth"
+msgstr "Woow 網站存取控制"
+
+#. module: woow_website_auth
+#: model:ir.module.module,summary:base.module_woow_website_auth
+msgid "Centralized access control for website pages"
+msgstr "網站頁面統一存取控制"
+
+#. module: woow_website_auth
+#: model:ir.module.module,description:base.module_woow_website_auth
+msgid ""
+"\n"
+"Centralized access control for the dynamic and static pages of membership websites.\n"
+"Administrators manage the access rules of all pages from the backend.\n"
+msgstr ""
+"\n"
+"為會員制網站提供動態與靜態頁面的統一存取控制。\n"
+"管理員可在後台統一管理所有頁面的存取權限。\n"

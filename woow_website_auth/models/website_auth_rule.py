@@ -19,31 +19,33 @@ class WoowWebsiteAuthRule(models.Model):
     """網站存取控制規則"""
 
     _name = 'woow.website.auth.rule'
-    _description = '網站頁面存取控制規則'
+    _description = 'Website Page Access Rule'
     _order = 'sequence, id'
 
     # ----------------------------------------------------------------
     # 基本欄位
     # ----------------------------------------------------------------
     sequence = fields.Integer(
-        string='排序',
+        string='Sequence',
         default=10,
-        help='動態頁面：多條規則命中時以最長的 URL 前綴優先，'
-             '前綴長度相同時才依此排序（數字越小優先級越高）；'
-             '靜態頁面：同一頁面有多條規則時依此排序。拖曳可調整順序',
+        help='Dynamic pages: when several rules match, the longest URL prefix '
+             'wins; this order only breaks ties between prefixes of the same '
+             'length (lower number = higher priority). Static pages: this '
+             'order applies when the same page has several rules. Drag to '
+             'reorder.',
     )
     name = fields.Char(
-        string='規則名稱',
+        string='Rule Name',
         required=True,
     )
     active = fields.Boolean(
-        string='啟用',
+        string='Active',
         default=True,
     )
     website_id = fields.Many2one(
         'website',
-        string='網站',
-        help='留空代表適用於所有網站',
+        string='Website',
+        help='Leave empty to apply the rule to all websites',
     )
 
     # ----------------------------------------------------------------
@@ -51,27 +53,30 @@ class WoowWebsiteAuthRule(models.Model):
     # ----------------------------------------------------------------
     page_type = fields.Selection(
         [
-            ('dynamic', '動態頁面'),
-            ('static', '靜態頁面'),
+            ('dynamic', 'Dynamic Page'),
+            ('static', 'Static Page'),
         ],
-        string='頁面類型',
+        string='Page Type',
         required=True,
         default='dynamic',
     )
     path_prefix = fields.Char(
-        string='URL 前綴',
-        help='動態頁面使用，例如 /appointment。\n'
-             '比對有邊界且區分大小寫：/event 匹配 /event 與 /event/...，'
-             '不匹配 /eventx；同一個 controller 的其他路由別名'
-             '（例如 /events、/events/page/2）也會一併套用此規則。\n'
-             '同一條路徑有多條規則命中時，最長的前綴優先；長度相同時才依排序。'
-             '請求路徑與各別名各自選出的規則必須全部通過。\n'
-             '存檔時會去掉尾端的 /；不可為 /，不可含 ?、# 或空白。',
+        string='URL Prefix',
+        help='Used for dynamic pages, e.g. /appointment.\n'
+             'Matching respects path boundaries and is case-sensitive: /event '
+             'matches /event and /event/..., but not /eventx; other route '
+             'aliases of the same controller (e.g. /events, /events/page/2) '
+             'follow this rule too.\n'
+             'When several rules match the same path, the longest prefix wins; '
+             'the sequence only breaks ties. All rules picked for the request '
+             'path and its aliases must be passed.\n'
+             'A trailing / is removed on save; the prefix cannot be / and '
+             'cannot contain ?, # or whitespace.',
     )
     website_page_id = fields.Many2one(
         'website.page',
-        string='靜態頁面',
-        help='選擇要保護的靜態頁面',
+        string='Static Page',
+        help='Select the static page to protect',
         ondelete='set null',
     )
 
@@ -80,33 +85,33 @@ class WoowWebsiteAuthRule(models.Model):
     # ----------------------------------------------------------------
     auth_mode = fields.Selection(
         [
-            ('signed_in', '任何登入用戶'),
-            ('group', '指定群組'),
-            ('multi_group', '多群組（任一）'),
+            ('signed_in', 'Any Signed-in User'),
+            ('group', 'Specific Group'),
+            ('multi_group', 'Multiple Groups (Any)'),
         ],
-        string='驗證模式',
+        string='Authentication Mode',
         required=True,
         default='signed_in',
     )
     group_id = fields.Many2one(
         'res.groups',
-        string='指定群組',
-        help='auth_mode 為「指定群組」時使用',
+        string='Specific Group',
+        help='Used when the authentication mode is "Specific Group"',
     )
     group_ids = fields.Many2many(
         'res.groups',
         'woow_website_auth_rule_groups_rel',
         'rule_id',
         'group_id',
-        string='群組清單',
-        help='auth_mode 為「多群組」時使用，用戶屬於任一群組即可通過',
+        string='Group List',
+        help='Used when the authentication mode is "Multiple Groups (Any)"; a user in any of these groups is allowed',
     )
 
     # ----------------------------------------------------------------
     # 顯示用欄位
     # ----------------------------------------------------------------
     display_path = fields.Char(
-        string='路徑',
+        string='Path',
         compute='_compute_display_path',
     )
 
@@ -115,17 +120,17 @@ class WoowWebsiteAuthRule(models.Model):
     # ----------------------------------------------------------------
     deny_action = fields.Selection(
         [
-            ('redirect_login', '導向登入頁'),
-            ('redirect_custom', '導向自訂 URL'),
-            ('render_403', '顯示 403 頁面'),
+            ('redirect_login', 'Redirect to Login Page'),
+            ('redirect_custom', 'Redirect to Custom URL'),
+            ('render_403', 'Show 403 Page'),
         ],
-        string='拒絕行為',
+        string='Deny Action',
         required=True,
         default='redirect_login',
     )
     redirect_url = fields.Char(
-        string='導向 URL',
-        help='deny_action 為「導向自訂 URL」時使用，例如 /membership/upgrade',
+        string='Redirect URL',
+        help='Used when the deny action is "Redirect to Custom URL", e.g. /membership/upgrade',
     )
 
     # ================================================================

@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'Woow Website Auth',
-    'version': '18.0.1.3.1',
+    'version': '18.0.1.3.2',
     'category': 'Website',
-    'summary': '網站頁面統一存取控制',
+    'summary': 'Centralized access control for website pages',
     'description': """
-        為會員制網站提供動態與靜態頁面的統一存取控制。
-        管理員可在後台統一管理所有頁面的存取權限。
+        Centralized access control for the dynamic and static pages of membership websites.
+        Administrators manage the access rules of all pages from the backend.
     """,
     'author': 'WoowTech',
     'website': 'https://www.woowtech.com',

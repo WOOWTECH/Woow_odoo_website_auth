@@ -14,7 +14,7 @@
                 <field name="page_type"/>
                 <field name="path_prefix" column_invisible="True"/>
                 <field name="website_page_id" column_invisible="True"/>
-                <field name="display_path" string="路徑"/>
+                <field name="display_path" string="Path"/>
                 <field name="auth_mode"/>
                 <field name="group_id" optional="show"/>
                 <field name="website_id" optional="hide"/>
@@ -37,12 +37,12 @@
                                options='{"terminology": "archive"}'/>
                     </div>
                     <group>
-                        <group string="基本設定">
+                        <group string="General Settings">
                             <field name="name"/>
                             <field name="sequence"/>
                             <field name="website_id"/>
                         </group>
-                        <group string="頁面設定">
+                        <group string="Page Settings">
                             <field name="page_type"/>
                             <field name="path_prefix"
                                    invisible="page_type != 'dynamic'"
@@ -53,7 +53,7 @@
                         </group>
                     </group>
                     <group>
-                        <group string="存取控制">
+                        <group string="Access Control">
                             <field name="auth_mode"/>
                             <field name="group_id"
                                    invisible="auth_mode != 'group'"
@@ -62,7 +62,7 @@
                                    invisible="auth_mode != 'multi_group'"
                                    required="auth_mode == 'multi_group'"/>
                         </group>
-                        <group string="拒絕行為">
+                        <group string="Deny Action">
                             <field name="deny_action"/>
                             <field name="redirect_url"
                                    invisible="deny_action != 'redirect_custom'"
@@ -88,26 +88,26 @@
                 <field name="group_id"/>
                 <field name="website_id"/>
                 <separator/>
-                <filter string="動態頁面" name="dynamic"
+                <filter string="Dynamic Page" name="dynamic"
                         domain="[('page_type', '=', 'dynamic')]"/>
-                <filter string="靜態頁面" name="static"
+                <filter string="Static Page" name="static"
                         domain="[('page_type', '=', 'static')]"/>
                 <separator/>
-                <filter string="任何登入用戶" name="signed_in"
+                <filter string="Any Signed-in User" name="signed_in"
                         domain="[('auth_mode', '=', 'signed_in')]"/>
-                <filter string="指定群組" name="group"
+                <filter string="Specific Group" name="group"
                         domain="[('auth_mode', '=', 'group')]"/>
-                <filter string="多群組" name="multi_group"
+                <filter string="Multiple Groups" name="multi_group"
                         domain="[('auth_mode', '=', 'multi_group')]"/>
                 <separator/>
-                <filter string="已封存" name="inactive"
+                <filter string="Archived" name="inactive"
                         domain="[('active', '=', False)]"/>
-                <group expand="0" string="分組">
-                    <filter string="頁面類型" name="group_page_type"
+                <group expand="0" string="Group By">
+                    <filter string="Page Type" name="group_page_type"
                             context="{'group_by': 'page_type'}"/>
-                    <filter string="驗證模式" name="group_auth_mode"
+                    <filter string="Authentication Mode" name="group_auth_mode"
                             context="{'group_by': 'auth_mode'}"/>
-                    <filter string="網站" name="group_website"
+                    <filter string="Website" name="group_website"
                             context="{'group_by': 'website_id'}"/>
                 </group>
             </search>
@@ -123,10 +123,10 @@
         <field name="view_mode">list,form</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
-                建立第一條存取控制規則
+                Create your first access rule
             </p>
             <p>
-                在這裡管理網站頁面的存取控制。您可以設定動態頁面（URL 前綴）或靜態頁面的權限規則。
+                Manage access to your website pages here. You can set access rules for dynamic pages (URL prefix) or static pages.
             </p>
         </field>
     </record>
