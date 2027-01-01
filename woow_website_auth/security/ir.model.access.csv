@@ -1,3 +1,5 @@
 id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
 access_woow_website_auth_rule_admin,woow.website.auth.rule admin,model_woow_website_auth_rule,base.group_system,1,1,1,1
 access_woow_website_auth_rule_designer,woow.website.auth.rule designer,model_woow_website_auth_rule,website.group_website_designer,1,1,1,1
+access_woow_website_auth_test_admin,woow.website.auth.test admin,model_woow_website_auth_test,base.group_system,1,1,1,1
+access_woow_website_auth_test_designer,woow.website.auth.test designer,model_woow_website_auth_test,website.group_website_designer,1,1,1,1

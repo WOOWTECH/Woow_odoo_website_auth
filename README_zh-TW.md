@@ -27,7 +27,7 @@
   <img src="https://img.shields.io/badge/Python-3.10+-blue?logo=python" alt="Python 3.10+"/>
   <img src="https://img.shields.io/badge/License-LGPL--3-green" alt="License"/>
   <img src="https://img.shields.io/badge/測試-25%2F25%20通過-brightgreen" alt="Tests"/>
-  <img src="https://img.shields.io/badge/版本-18.0.1.0.0-blue" alt="Version"/>
+  <img src="https://img.shields.io/badge/版本-18.0.1.4.0-blue" alt="Version"/>
 </p>
 
 ---
@@ -45,7 +45,7 @@
 | 挑戰 | 解決方案 |
 |------|----------|
 | 動態頁面無原生存取控制 | URL 前綴比對攔截引擎，保護 `/appointment`、`/blog` 等路徑 |
-| 靜態頁面權限需逐頁設定 | 規則自動同步至 `website.page` 的 visibility 設定 |
+| 靜態頁面權限需逐頁設定 | 靜態規則直接保護頁面網址，並同步 `website.page` 的 visibility 設定 |
 | 會員等級管理分散 | 內建 Silver / Gold 會員群組，鏈式繼承 Portal 權限 |
 | 未授權存取缺乏彈性處理 | 三種拒絕行為：導向登入頁、自訂 URL、403 頁面 |
 | 多網站環境規則管理困難 | 規則可指定特定網站或適用所有網站 |
@@ -60,25 +60,36 @@
 - **URL 前綴比對** — 有邊界的前綴比對（`/app` 匹配 `/app`、`/app/...`，不匹配 `/application`），並涵蓋同一個 controller 的所有路由別名（如 `/event` 規則也擋 `/events`、`/events/page/2`）
 - **前台攔截引擎** — 繼承 `ir.http._frontend_pre_dispatch()`，在 controller 處理前攔截
 - **最長前綴優先** — 多條規則同時命中時取最長的前綴；前綴長度相同才依 `sequence` 排序（支援拖曳排序）
-- **多網站支援** — 規則可指定特定網站或留空適用所有網站
+- **多網站支援** — 規則可指定特定網站，留空代表**全部網站**（列表會顯示「全部網站」，有多個網站時表單會提醒）
 
 ### 靜態頁面保護
 
-- **規則同步** — 儲存規則時自動同步至 `website.page` 的 `visibility` 與 `groups_id`
-- **停用還原** — 規則停用或刪除時，自動還原靜態頁面為公開狀態
+- **依頁面網址保護** — 比對「頁面網址＋網站」，拒絕行為和動態規則相同；同一網址若有網站專屬的版本，也會一起保護
+- **規則同步** — 儲存規則時同步至 `website.page` 的 `visibility` 與 `groups_id`，當第二道檢查
+- **停用還原** — 規則停用、刪除、改綁其他頁面或改類型時，原本的頁面自動還原為公開
+- **保留手動設定** — 有人在頁面屬性手動設定過的保護，規則不會覆寫也不會解開，訪客兩邊都要通過（先規則、後頁面）；頁面被手動改成公開時，仍以規則為準。列表與表單會顯示衝突警告
+- **共用頁** — 規則限定某個網站、頁面卻是各網站共用時，不改頁面的 visibility，由規則保護該網站
 - **單向同步** — 規則 → `website.page`（不反向讀取）
 
 ### 三種驗證模式
 
 - **`signed_in`** — 任何已登入用戶即可存取
-- **`group`** — 僅限指定群組成員（透過 `has_group()` 以 xml_id 驗證）
+- **`group`** — 僅限指定群組成員（以群組 id 比對，後台手動建立的群組也能用）
 - **`multi_group`** — 多群組任一即可通過（僅動態頁面支援）
 
 ### 三種拒絕行為
 
-- **`redirect_login`** — 導向登入頁，帶 `redirect` 參數以便登入後返回原路徑
+- **`redirect_login`** — 導向登入頁，登入後回到原本完整的網址（含 `?` 後面的內容）；已登入但沒有權限的人導向存取受限頁
 - **`redirect_custom`** — 導向自訂 URL（如 `/membership/upgrade`）
 - **`render_403`** — 顯示 403 禁止存取頁面
+
+### 測試網址
+
+在規則列表或表單按「測試網址」，輸入網址、身分（訪客或指定使用者）與網站，就會顯示放行、導向哪裡或 403（頁面本身的可見性也算進去）、命中哪條規則與原因，以及這個網址是不是永遠不經過規則。只計算結果，不會開啟頁面或改動資料；只有能管理規則的人可以用。
+
+### 搜尋與 sitemap
+
+網站搜尋、自動完成、`/pages` 與 `/sitemap.xml` 不會列出目前訪客沒有權限的頁面。
 
 ### 會員等級群組
 
@@ -119,7 +130,6 @@
 │  │                                                           │   │
 │  │  • CRUD 覆寫（sync + cache clear）                        │   │
 │  │  • _sync_website_pages()  → 同步靜態頁面                  │   │
-│  │  • _reset_website_pages() → 還原為公開                    │   │
 │  │  • _get_active_rules()    → ormcache 快取                 │   │
 │  └────────────────────────────┬──────────────────────────────┘   │
 │                               │                                  │
@@ -157,15 +167,15 @@ flowchart TD
     G -- signed_in --> H{user._is_public?}
     H -- No --> I[Access Granted]
     H -- Yes --> J[Deny Access]
-    G -- group --> K{user.has_group\nxml_id?}
+    G -- group --> K{user in group?}
     K -- Yes --> I
     K -- No --> J
     G -- multi_group --> L{any group\nmatch?}
     L -- Yes --> I
     L -- No --> J
     J --> M{deny_action}
-    M -- redirect_login --> N[302 → /web/login?redirect=path]
-    M -- redirect_custom --> O[302 → custom URL]
+    M -- redirect_login --> N[303 → /web/login?redirect=path]
+    M -- redirect_custom --> O[303 → custom URL]
     M -- render_403 --> P[403 Forbidden]
     E -- No rules match --> Q[Normal dispatch]
 
@@ -198,13 +208,13 @@ classDiagram
         +write()
         +unlink()
         +_sync_website_pages()
-        +_reset_website_pages()
         +_get_active_rules()
         +_clear_rule_cache()
     }
 
     class IrHttp {
         +_frontend_pre_dispatch()
+        +_serve_page()
         +_check_auth()
         +_deny_access()
     }
@@ -258,7 +268,10 @@ woow_website_auth/
 ├── __manifest__.py
 ├── models/
 │   ├── __init__.py
-│   ├── ir_http.py               # 前台攔截引擎 (_frontend_pre_dispatch)
+│   ├── ir_http.py               # 前台攔截引擎 (_frontend_pre_dispatch、_serve_page)
+│   ├── website.py               # 搜尋結果與 sitemap 依規則過濾
+│   ├── website_page.py          # 頁面搜尋過濾、頁面選單顯示網站
+│   ├── website_auth_test.py     # 「測試網址」
 │   ├── res_partner.py           # 會員升降級 API
 │   └── website_auth_rule.py     # 核心規則模型（CRUD、同步、快取）
 ├── security/
@@ -382,7 +395,7 @@ docker compose up -d
 | **URL 前綴** | 要保護的路徑前綴 | `/appointment` |
 | **驗證模式** | 存取條件 | `signed_in` / `group` / `multi_group` |
 | **拒絕行為** | 未通過時的處理 | `redirect_login` |
-| **網站** | 適用的網站（留空 = 所有） | — |
+| **網站** | 適用的網站（留空＝**全部網站**） | — |
 
 ### 2. 建立靜態頁面規則
 
@@ -392,13 +405,15 @@ docker compose up -d
 | **靜態頁面** | 選擇 `website.page` 記錄 | 「VIP 專區」 |
 | **驗證模式** | `signed_in` 或 `group`（不支援 `multi_group`） | `group` |
 
+> **注意：** 頁面屬於某個網站時，規則的網站只能選同一個或留空；選到別的網站會無法存檔。
+
 > **注意：** 靜態頁面不支援 `multi_group` 驗證模式。切換到靜態頁面時，若 `auth_mode` 為 `multi_group` 會自動重設為 `signed_in`。
 
 ### 3. 設定拒絕行為
 
 | 拒絕行為 | 說明 | 設定 |
 |----------|------|------|
-| **導向登入頁** | 未登入用戶導向 `/web/login?redirect=原路徑` | 預設選項 |
+| **導向登入頁** | 未登入用戶導向 `/web/login?redirect=原網址` | 預設選項 |
 | **導向自訂 URL** | 導向指定的升級頁面 | 填寫 `redirect_url`，如 `/membership/upgrade` |
 | **顯示 403 頁面** | 直接顯示 403 禁止存取頁面 | 無需額外設定 |
 
@@ -443,7 +458,9 @@ sequence=20  /appointment/vip  → group: Gold Member
 
 > `/appointment/vip/123` 命中 `/appointment/vip`（要求 Gold），即使 `/appointment` 的 sequence 比較小。
 
-`path_prefix` 存檔時會去掉頭尾空白與尾端 `/`（`/event/` → `/event`）；不可為 `/`、不可含 `?`、`#`、空白或 `//`，
+**靜態規則**比對完整的頁面網址，逐網站判斷。同一網址有多條靜態規則時，用 `sequence` 最前面的那條；同時被動態規則涵蓋時，兩邊都要通過。網站設計師要編輯頁面，所以一定看得到靜態頁面。首頁依網站設定的首頁網址套用規則。
+
+`path_prefix` 存檔時會去掉網域、語言前綴、`%XX` 編碼、頭尾空白與尾端 `/`，所以可以直接貼網址列的網址（`https://example.com/en/event/` → `/event`）。和現有頁面只差大小寫、或底下目前沒有任何頁面時，表單會提示但不擋。不可為 `/`、不可含 `?`、`#`、空白或 `//`，
 也不可落在永不攔截的路徑下（`/web/`、`/sitemap`、`/website/translations`、`/website/action/`、`/website/access-denied` 等）。
 
 ---
@@ -470,8 +487,8 @@ sequence=20  /appointment/vip  → group: Gold Member
 │  │                                     │    │
 │  │  • sudo() 讀取規則                  │    │
 │  │  • _is_public() 判斷登入狀態        │    │
-│  │  • has_group(xml_id) 驗證群組       │    │
-│  │  • werkzeug.abort() 攔截請求        │    │
+│  │  • 以群組 id 驗證群組               │    │
+│  │  • 以 HTTP 例外中止請求             │    │
 │  └─────────────────────────────────────┘    │
 └─────────────────────────────────────────────┘
 ```
@@ -483,7 +500,7 @@ sequence=20  /appointment/vip  → group: Gold Member
 - **ormcache 保護** — 快取 dict 而非 recordset，防止跨請求 cache 汙染
 - **SQL 注入防護** — 全程使用 Odoo ORM 參數化查詢
 - **XSS 防護** — 框架層級的輸出跳脫
-- **redirect 參數安全** — 使用 `werkzeug.urls.url_quote()` 編碼重導向路徑
+- **redirect 參數安全** — 返回網址一律是站內路徑並經過編碼
 - **local redirect** — `request.redirect(url, local=True)` 防止開放重導向攻擊
 - **fail closed** — 未知的 `auth_mode`／`deny_action` 一律拒絕
 - **防重導向迴圈** — `redirect_custom` 的目標若會再被（同一條或另一條）規則擋下，直接回 403
@@ -491,7 +508,8 @@ sequence=20  /appointment/vip  → group: Gold Member
 
 ### 已知限制
 
-- **只做 URL 前綴閘門，不是資料層保護**：`/sitemap.xml`、`/website/search`、`/website/snippet/filters`（JSON）、`/web/image/...` 等不在受保護前綴下的路由，仍可能顯示受保護頁面的網址、名稱或封面。需要保護資料本身時，請搭配 record rule 或 `website_published`。
+- **只保護網站頁面**：圖片、附件、後台與其他非網頁的網址（例如 `/web/image/...`、`/web/content/...`、上傳的檔案、行事曆下載）**不受規則保護**，即使放在受保護的頁面裡也一樣，拿到網址的人就能開啟。
+- **不是資料層保護**：放在公開頁面上的動態區塊，仍可能顯示受保護內容的名稱或封面。需要保護資料本身時，請搭配 record rule 或 `website_published`。
 - **永不攔截的路徑**：`/web/`、`/web/static/`、`/web/assets/`、`/web/content/`、`/web/image/`、`/website/translations`、`/website/action/`、`/website/access-denied`、`/sitemap`、`/_service_worker`。
 - **網站設計師可管理規則**：`website.group_website_designer` 對 `woow.website.auth.rule` 有完整 CRUD（可停用或修改閘門）。設計師本來就能修改頁面與 view，屬內部信任使用者；若要求只有系統管理員能改，請移除 `access_woow_website_auth_rule_designer`。
 
@@ -524,7 +542,7 @@ sequence=20  /appointment/vip  → group: Gold Member
 | T12 | 會員升降級 API | **PASS** | Gold ↑ Silver（implied）↑ → Portal ↓ 全循環正確 |
 | T13 | 邊緣條件 | **PASS** | 空 prefix 不攔截、`render_403` 返回 403、無 `website_id` 通用 |
 | T14 | Gold + 子路徑前綴 | **PASS** | Gold 會員通過 `/appointment/vip` |
-| T15 | 巢狀前綴優先順序 | **PASS** | sequence 值較小的規則優先比對 |
+| T15 | 巢狀前綴優先順序 | **PASS** | 18.0.1.3.1 起改為最長前綴優先 |
 | T16 | 停用動態規則解除保護 | **PASS** | 停用規則後不再攔截 |
 | T17 | 刪除靜態規則還原頁面 | **PASS** | 刪除規則後 `visibility` 還原為公開 |
 | T18 | `display_path` 計算欄位 | **PASS** | 動態顯示 `path_prefix`，靜態顯示頁面 URL |
@@ -556,6 +574,17 @@ sequence=20  /appointment/vip  → group: Gold Member
 ---
 
 ## 更新日誌
+
+### v18.0.1.4.0 (2027-01-02) — 規則套用範圍與易用性
+
+- 修正規則套用範圍；靜態規則支援全部三種拒絕行為
+- 登入後回到原本完整的網址
+- 存檔時自動整理從網址列貼上的網址
+- 規則可以使用後台手動建立的群組
+- 搜尋、`/pages`、自動完成與 sitemap 依規則過濾
+- 新增「測試網址」；列表與表單清楚標示規則適用全部網站
+- **升級時請確認：** 部分規則涵蓋的頁面可能比以前多。請到「存取控制規則」用篩選「升級後待確認」逐條查看，升級紀錄裡也有清單。以前沒有作用、升級後會限制首頁的規則會先封存，確認後再啟用
+- **移除模組時：** 靜態規則保護的頁面會保留頁面本身的可見性設定；只靠動態規則保護的網址會變成公開。限定 Silver／Gold 的頁面對訪客維持關閉，因為這兩個群組會隨模組移除
 
 ### v18.0.1.3.2 (2026-12-27) — 原文改英文，補繁體中文翻譯
 

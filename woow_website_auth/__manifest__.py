@@ -15,6 +15,7 @@
     'data': [
         'security/security.xml',
         'security/ir.model.access.csv',
+        'views/website_auth_test_views.xml',
         'views/website_auth_rule_views.xml',
         'views/access_denied.xml',
         'views/menu.xml',

@@ -12,7 +12,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
 from odoo.tools import escape_psql, ormcache
 
-from .ir_http import _BYPASS_PREFIXES, normalize_prefix, route_static_prefix
+from .ir_http import _BYPASS_PREFIXES, match_rule, normalize_prefix, path_under_prefix, route_static_prefix
 
 # path_prefix 不允許出現的字元：query／fragment 分隔字元
 _PREFIX_FORBIDDEN_CHARS = ('?', '#')
@@ -54,7 +54,8 @@ class WoowWebsiteAuthRule(models.Model):
     website_id = fields.Many2one(
         'website',
         string='Website',
-        help='Leave empty to apply the rule to all websites',
+        help='Leave empty to apply the rule to all websites. A static page that belongs to '
+             'one website is only restricted on that website.',
     )
 
     # ----------------------------------------------------------------
@@ -68,6 +69,9 @@ class WoowWebsiteAuthRule(models.Model):
         string='Page Type',
         required=True,
         default='dynamic',
+        help='Dynamic Page: protects an address and everything below it. Use it for a whole section, '
+             'e.g. /shop also covers /shop/cart and every product.\n'
+             'Static Page: protects one single page made with the website editor, e.g. "About Us" or the homepage.',
     )
     path_prefix = fields.Char(
         string='URL Prefix',
@@ -125,9 +129,21 @@ class WoowWebsiteAuthRule(models.Model):
         compute='_compute_display_path',
     )
 
+    website_scope = fields.Char(
+        string='Applies To',
+        compute='_compute_website_scope',
+    )
     setting_hint = fields.Text(
         string='Setting Hint',
         compute='_compute_setting_hint',
+    )
+    visibility_conflict = fields.Char(
+        string='Page Visibility Conflict',
+        compute='_compute_visibility_conflict',
+    )
+    visibility_warning = fields.Text(
+        string='Page Visibility Warning',
+        compute='_compute_visibility_conflict',
     )
     upgrade_notice = fields.Selection(
         [
@@ -197,7 +213,15 @@ class WoowWebsiteAuthRule(models.Model):
             else:
                 rule.display_path = ''
 
-    @api.depends('page_type', 'path_prefix', 'website_id')
+    @api.depends('page_type', 'website_id', 'website_page_id')
+    def _compute_website_scope(self):
+        """列表用：網站空白代表全部網站，要看得出來"""
+        for rule in self:
+            page = rule.website_page_id if rule.page_type == 'static' else rule.website_page_id.browse()
+            rule.website_scope = (
+                page.sudo().website_id or rule.website_id).name or _('All websites')
+
+    @api.depends('page_type', 'path_prefix', 'website_id', 'website_page_id')
     def _compute_setting_hint(self):
         """不擋存檔、但管理員應該知道的事"""
         for rule in self:
@@ -212,7 +236,91 @@ class WoowWebsiteAuthRule(models.Model):
             hints.append(_('The website uses "%(existing)s", which differs from this prefix only in '
                            'upper/lower case. Matching is case-sensitive, so the rule will not apply to it.',
                            existing=existing))
+        elif self.page_type == 'dynamic' and self.path_prefix and not self._prefix_has_target():
+            hints.append(_('No page or route was found under this prefix, so the rule has no effect right now.'))
+        page = self.website_page_id if self.page_type == 'static' else self.website_page_id.browse()
+        count = self.env['website'].search_count([])
+        if count > 1 and not self.website_id and not page.sudo().website_id:
+            hints.append(_('No website is selected, so this rule applies to all %s websites.', count))
         return hints
+
+    @api.depends('active', 'page_type', 'path_prefix', 'website_id', 'website_page_id',
+                 'auth_mode', 'group_id', 'group_ids')
+    def _compute_visibility_conflict(self):
+        """規則和頁面屬性的「可見性」不一致時，說明以哪個為準、訪客會看到什麼"""
+        for rule in self:
+            labels, lines = [], []
+            for page in rule._get_conflicting_pages():
+                if not page.visibility:
+                    labels.append(_('Public: this rule decides'))
+                    lines.append(_('The page "%s" is set to Public in its page properties. This rule decides: '
+                                   'visitors who do not meet it still cannot open the page.', page.url))
+                elif page.visibility == 'password':
+                    labels.append(_('Password: both apply'))
+                    lines.append(_('The page "%s" also asks for a password in its page properties. Both apply: '
+                                   'visitors must meet this rule first and are then asked for the password.',
+                                   page.url))
+                else:
+                    labels.append(_('Restricted group: both apply'))
+                    lines.append(_('The page "%(page)s" is also limited to a group (%(groups)s) in its page '
+                                   'properties. Both apply: visitors who meet this rule but are not in that '
+                                   'group see a 403 page.',
+                                   page=page.url, groups=', '.join(page.groups_id.mapped('full_name')) or '-'))
+            rule.visibility_conflict = ', '.join(dict.fromkeys(labels)) or False
+            rule.visibility_warning = '\n'.join(lines) or False
+
+    def _get_conflicting_pages(self):
+        """本規則涵蓋、但頁面屬性另有不同設定的頁面（其他規則同步寫入的不算）"""
+        self.ensure_one()
+        Page = self.env['website.page'].sudo()
+        conflicts = Page.browse()
+        if not self.active or not (self.website_page_id if self.page_type == 'static' else self.path_prefix):
+            return conflicts
+        for website in self._get_rule_websites():
+            if self.page_type == 'static':
+                pages = self._get_served_page(website, self.website_page_id.sudo().url)
+            else:
+                rules = self._get_active_rules(website.id)
+                pages = Page.browse()
+                for page in Page.search(website.website_domain(), order='website_id asc'):
+                    if not path_under_prefix(page.url, self.path_prefix) or page.url in pages.mapped('url'):
+                        continue
+                    chosen = match_rule(rules, page.url)
+                    if not chosen or len(chosen['path_prefix']) <= len(self.path_prefix):
+                        pages |= page
+            conflicts |= pages.filtered(self._conflicts_with_page)
+        return conflicts
+
+    def _conflicts_with_page(self, page):
+        if not page.visibility:
+            # 動態規則保護公開頁是正常用法；靜態規則存檔後會同步，還是公開就是有人改過
+            # （或共用頁＋限定網站），頁面屬性看起來會和實際不同
+            return self.page_type == 'static' and bool(self._origin) and page.id not in (
+                self.website_page_id - self._origin.website_page_id).ids
+        if page.visibility == 'connected' or self.sudo().search_count([
+                ('synced_page_id', '=', page.id),
+                ('synced_page_state', '=', self._get_page_state(page))], limit=1):
+            return False  # 通過任何規則的人都已登入；或是規則自己寫入的狀態
+        if page.visibility == 'restricted_group' and self.auth_mode != 'signed_in':
+            groups = self.group_ids if self.auth_mode == 'multi_group' else self.group_id
+            return any(not (group | group.trans_implied_ids) & page.groups_id for group in groups.sudo())
+        return True
+
+    def _prefix_has_target(self):
+        """目前有沒有頁面或網站路由落在前綴內（只用來提示）"""
+        self.ensure_one()
+        prefix = self.path_prefix
+        IrHttp = self.env['ir.http']
+        for website in self.website_id or self.env['website'].search([]):
+            urls = self.env['website.page'].sudo().search(website.website_domain()).mapped('url')
+            routes = (
+                route_static_prefix(route.rule)
+                for route in IrHttp.routing_map(key=website.id).iter_rules()
+                if route.endpoint.routing.get('website'))
+            if any(path_under_prefix(path, prefix) for path in (*urls, *routes)) \
+                    or IrHttp._woow_routing_rule_for(website, prefix) is not None:
+                return True
+        return False
 
     def _get_case_mismatch(self):
         """前綴和現有頁面／路由只差大小寫時，回傳現有的寫法；否則 False"""
@@ -259,6 +367,21 @@ class WoowWebsiteAuthRule(models.Model):
                 raise ValidationError(
                     _('Static page rules require selecting a page. Rule: %s',
                       rule.name)
+                )
+
+    @api.constrains('page_type', 'website_id', 'website_page_id')
+    def _check_static_page_website(self):
+        """靜態頁面屬於某個網站時，規則不可指定另一個網站（不會有任何作用）"""
+        for rule in self:
+            page_website = rule.website_page_id.sudo().website_id
+            if rule.page_type == 'static' and rule.website_id and page_website \
+                    and page_website != rule.website_id:
+                raise ValidationError(
+                    _('The page "%(page)s" belongs to the website "%(page_website)s", not to '
+                      '"%(website)s". Choose the same website or a page of that website. '
+                      'Rule: %(rule)s',
+                      page=rule.website_page_id.sudo().name, page_website=page_website.name,
+                      website=rule.website_id.name, rule=rule.name)
                 )
 
     @api.constrains('auth_mode', 'group_id')
@@ -551,6 +674,17 @@ class WoowWebsiteAuthRule(models.Model):
         self.env['ir.attachment'].sudo().search([
             ('type', '=', 'binary'), ('url', '=like', '/sitemap-%.xml'),
         ]).filtered(lambda attachment: _SITEMAP_URL_RE.match(attachment.url)).unlink()
+
+    def action_open_test(self):
+        """從規則表單開「測試網址」，帶入本規則的網址與網站"""
+        self.ensure_one()
+        action = self.env['ir.actions.act_window']._for_xml_id(
+            'woow_website_auth.woow_website_auth_test_action')
+        action['context'] = {'default_url': self.display_path}
+        website = self._get_rule_websites()[:1]
+        if website:
+            action['context']['default_website_id'] = website.id
+        return action
 
     def action_dismiss_upgrade_notice(self):
         """管理員看過升級提醒"""

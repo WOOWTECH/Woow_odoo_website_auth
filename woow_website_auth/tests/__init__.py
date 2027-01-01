@@ -9,3 +9,4 @@ from . import test_page_rules
 from . import test_listing
 from . import test_page_sync
 from . import test_migration
+from . import test_url_test

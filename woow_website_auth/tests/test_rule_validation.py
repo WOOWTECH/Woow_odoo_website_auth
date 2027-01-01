@@ -90,7 +90,7 @@ class TestPathPrefixValidation(TransactionCase):
                 self._create(pasted)
 
     def test_case_difference_is_only_a_hint(self):
-        rule = self._create('/Website/Info')
+        rule = self._create('/Website/Info', website_id=self.env['website'].search([], limit=1).id)
         self.assertIn('/website/info', rule.setting_hint)
         rule.path_prefix = '/website/info'
         self.assertFalse(rule.setting_hint)
