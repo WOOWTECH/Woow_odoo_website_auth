@@ -236,3 +236,92 @@ class TestMigration14(PageRuleCase):
                     self.assertRedirect(self._get('/wa-page'), '/website/access-denied')
                 (login | silver).unlink()
         self.assertTrue(other)
+
+    def _upgrade_overlap(self, old, new, prefix, **values):
+        """old 原本就有效；new 的前綴整理成 prefix 之後才會生效"""
+        rule = self._legacy(new, path_prefix=prefix, **values)
+        self._legacy(old)
+        self._migrate()
+        self.assertTrue(old.active)
+        self.assertFalse(old.upgrade_notice)
+        return rule
+
+    def test_newly_effective_rule_does_not_replace_another(self):
+        """最長前綴優先：以前沒作用的規則，升級後不可取代原本比較嚴的規則"""
+        code = self.website.default_lang_id.url_code
+        silver = {'auth_mode': 'group', 'group_id': self.silver.id}
+        self._page('/wa-page/vip-room', 'WAVIP')
+        for limited_old in (False, True):
+            for prefix, url in [('/%s/wa-page' % code, '/wa-page'), ('/wa-page/vip%2Droom', '/wa-page/vip-room')]:
+                with self.subTest(prefix=prefix, limited_old=limited_old):
+                    old = self._dyn('/wa-page', website_id=limited_old and self.website.id, **silver)
+                    new = self._upgrade_overlap(old, self._dyn('/wa-a', sequence=1), prefix)
+                    self.assertEqual((new.active, new.path_prefix, new.upgrade_notice), (False, url, 'replaces'))
+                    self.assertIn('instead of another rule', new.upgrade_notice_text)
+                    self.assertIn('Archived by the upgrade', new.reminder)
+                    self.authenticate('wauth_pg_portal', 'wauth_pg_portal')
+                    self.assertRedirect(self._get(url), '/website/access-denied')
+                    (old | new).unlink()
+
+    def test_newly_effective_rule_that_is_not_looser_starts(self):
+        code = self.website.default_lang_id.url_code
+        gold = self.env.ref('woow_website_auth.group_member_gold')
+        silver = {'auth_mode': 'group', 'group_id': self.silver.id}
+        for old, new, prefix in [
+            (self._dyn('/wa-page'), self._dyn('/wa-a', **silver), '/%s/wa-page' % code),
+            (self._dyn('/wa-page', **silver), self._dyn('/wa-a', auth_mode='group', group_id=gold.id),
+             '/%s/wa-page' % code),
+            (self._dyn('/wa-page/x', **silver), self._dyn('/wa-a'), '/%s/wa-page' % code),
+            (self._dyn('/wa-other', **silver), self._dyn('/wa-a'), '/%s/wa-page' % code),
+        ]:
+            self.Rule.search([('id', 'not in', (old | new).ids)]).active = False
+            (old | new).active = True
+            with self.subTest(old=old.path_prefix, new=new.auth_mode):
+                rule = self._upgrade_overlap(old, new, prefix)
+                self.assertEqual((rule.active, rule.upgrade_notice), (True, 'starts'))
+                self.assertLogin(self._get('/wa-page'), '/wa-page')
+            (old | new).unlink()
+
+    def test_newly_effective_rules_among_themselves(self):
+        """幾條都是現在才生效：停用一條之後，其他條要重新比對"""
+        code = self.website.default_lang_id.url_code
+        old = self._dyn('/wa-a', auth_mode='group', group_id=self.silver.id)
+        deep = self._legacy(self._dyn('/wa-x1', sequence=1), path_prefix='/%s/wa-a/b/c' % code)
+        mid = self._legacy(self._dyn('/wa-x2', sequence=2), path_prefix='/%s/wa-a/b' % code)
+        alone = self._legacy(self._dyn('/wa-x3', sequence=1), path_prefix='/%s/wa-z' % code)
+        strict = self._legacy(self._dyn('/wa-x4', sequence=9, auth_mode='group', group_id=self.silver.id),
+                              path_prefix='/%s/wa-z' % code)
+        self._legacy(old)
+        self._migrate()
+        self.assertEqual((old | deep | mid | alone | strict).mapped('active'), [True, False, False, False, True])
+
+    def test_language_prefix_of_another_website_is_kept(self):
+        """前綴在某個網站是語言、在另一個網站是真的網址：不改寫，原本的保護要留著"""
+        french = self.env['res.lang']._activate_lang('fr_FR')
+        other = self.env['website'].create({'name': 'WA2'})
+        other.language_ids |= french
+        prefix = '/%s/members' % french.url_code
+        self.assertNotIn(french, self.website.language_ids)
+        self._page(prefix, 'WAMEMBERS', website=self.website)
+        rule = self._legacy(self._dyn('/wa-a'), path_prefix=prefix)
+        limited = self._legacy(self._dyn('/wa-b', website_id=other.id), path_prefix='/%s/wa-b' % french.url_code)
+        self._migrate()
+        self.assertEqual((rule.active, rule.path_prefix, rule.upgrade_notice), (True, prefix, 'language'))
+        self.assertLogin(self._get(prefix), prefix)
+        self.assertEqual((limited.path_prefix, limited.upgrade_notice), ('/wa-b', 'starts'))
+
+    def test_reordering_does_not_open_other_websites(self):
+        """只拖曳排序、或只確認首頁，不算重新儲存"""
+        self.env['website'].create({'name': 'WA2'})
+        rule = self._static(self.generic)
+        self._legacy(rule, website_id=self.website.id)
+        self._migrate()
+        self.assertEqual(rule.upgrade_notice, 'other_sites')
+        rule.sequence = 99
+        self.assertEqual(self.generic.visibility, 'connected')
+        rule.homepage_pending_ids = self.website
+        self.assertEqual(self.generic.visibility, 'connected')
+        rule.action_dismiss_upgrade_notice()
+        self.assertEqual(self.generic.visibility, 'connected')
+        rule.name = 'saved again'
+        self.assertFalse(self.generic.visibility)

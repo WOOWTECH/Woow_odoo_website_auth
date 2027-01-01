@@ -287,6 +287,12 @@ class WoowWebsiteAuthRule(models.Model):
                                'as before the upgrade. Confirm to apply the rule to the homepage too.'),
             'paused': _('This rule had no effect before the last upgrade and would now restrict the homepage '
                         'of a website, so it was archived. Check it, then activate it again if you need it.'),
+            'replaces': _('This rule had no effect before the last upgrade. It would now apply instead of another rule '
+                          'with different requirements for the same address, so it was archived. Check both rules, '
+                          'then activate it again if you need it.'),
+            'language': _('The URL prefix of this rule starts with a language code that only some websites use, so it '
+                          'was kept as it is. It has no effect on the websites that use this language. Please create '
+                          'one rule per website.'),
             'other_sites': _('The page of this rule is shared by several websites and is still restricted on '
                              'all of them. Save the rule again to restrict only the selected website.'),
             'several': _('The page of this rule has several rules with different requirements. Since the last upgrade '
@@ -320,7 +326,7 @@ class WoowWebsiteAuthRule(models.Model):
         for rule in self:
             reminders = []
             codes = (rule.upgrade_notice or '').split(',')
-            if 'paused' in codes and not rule.active:
+            if {'paused', 'replaces'} & set(codes) and not rule.active:
                 reminders.append(_('Archived by the upgrade, please check'))
             elif 'homepage_open' in codes:
                 reminders.append(_('This page can still be seen on the homepage, please confirm'))
@@ -682,7 +688,9 @@ class WoowWebsiteAuthRule(models.Model):
         vals = self._normalize_url_vals(dict(vals))
         pages = self.website_page_id | self.sudo().synced_page_id
         result = super().write(vals)
-        self._sync_website_pages(pages | self.website_page_id, saved=self)
+        # 拖曳排序、確認首頁都不算重新儲存：還在所有網站受保護的舊規則不可因此打開其他網站
+        saved = self if vals.keys() - {'sequence', 'homepage_pending_ids'} else self.browse()
+        self._sync_website_pages(pages | self.website_page_id, saved=saved)
         self._clear_rule_cache()
         return result
 
@@ -776,8 +784,8 @@ class WoowWebsiteAuthRule(models.Model):
             rules = (rules & managers) | rules  # 目前管理這一頁的排最前面
             rules = rules.filtered(lambda rule: not rule.website_id or rule.website_id == page.website_id or (
                 rule in managers and rule not in saved and rule._get_target_page_state() == state))
-            # 還沒確認要套用到首頁：設了可見性會連首頁一起鎖住，先只靠閘門保護頁面網址
-            rule = rules.filtered(lambda rule: not any(
+            # 還沒確認要套用到首頁：公開的頁面設了可見性會連首頁一起鎖住，先只靠閘門保護頁面網址
+            rule = rules.filtered(lambda rule: state or not any(
                 self._get_served_page(website, page.url) == page
                 for website in rule.homepage_pending_ids))._get_strictest()
             managers.filtered(lambda rule: rule.synced_page_id == page).write(

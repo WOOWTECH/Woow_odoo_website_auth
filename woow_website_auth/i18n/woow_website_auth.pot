@@ -761,6 +761,15 @@ msgstr ""
 
 #. module: woow_website_auth
 #. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"The URL prefix of this rule starts with a language code that only some "
+"websites use, so it was kept as it is. It has no effect on the websites that"
+" use this language. Please create one rule per website."
+msgstr ""
+
+#. module: woow_website_auth
+#. odoo-python
 #: code:addons/woow_website_auth/models/website_auth_test.py:0
 msgid ""
 "The custom URL is restricted for this person too, so a 403 page is shown "
@@ -946,6 +955,15 @@ msgid ""
 "This rule had no effect before the last upgrade and would now restrict the "
 "homepage of a website, so it was archived. Check it, then activate it again "
 "if you need it."
+msgstr ""
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"This rule had no effect before the last upgrade. It would now apply instead "
+"of another rule with different requirements for the same address, so it was "
+"archived. Check both rules, then activate it again if you need it."
 msgstr ""
 
 #. module: woow_website_auth

@@ -764,6 +764,15 @@ msgstr "URL 前綴「/」只涵蓋首頁，不是整個網站。要保護首頁�
 
 #. module: woow_website_auth
 #. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"The URL prefix of this rule starts with a language code that only some "
+"websites use, so it was kept as it is. It has no effect on the websites that"
+" use this language. Please create one rule per website."
+msgstr "這條規則的 URL 前綴開頭是語言代碼，但只有部分網站使用這個語言，所以維持原樣。在使用這個語言的網站上它沒有作用，請為每個網站各建一條規則。"
+
+#. module: woow_website_auth
+#. odoo-python
 #: code:addons/woow_website_auth/models/website_auth_test.py:0
 msgid ""
 "The custom URL is restricted for this person too, so a 403 page is shown "
@@ -950,6 +959,15 @@ msgid ""
 "homepage of a website, so it was archived. Check it, then activate it again "
 "if you need it."
 msgstr "這條規則在上次升級前沒有作用，升級後會限制網站首頁，所以先封存。確認後若有需要，請再啟用。"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"This rule had no effect before the last upgrade. It would now apply instead "
+"of another rule with different requirements for the same address, so it was "
+"archived. Check both rules, then activate it again if you need it."
+msgstr "這條規則在上次升級前沒有作用。現在它會取代同一個網址上另一條要求不同的規則，所以先封存。請核對兩條規則，需要時再啟用。"
 
 #. module: woow_website_auth
 #. odoo-python

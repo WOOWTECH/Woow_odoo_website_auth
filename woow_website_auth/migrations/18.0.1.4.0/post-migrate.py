@@ -3,6 +3,8 @@
 
 - 動態規則的 path_prefix 去掉網域、語言前綴與 %XX 編碼；整理後不合法的不改值，
   只標記「請修正」。
+  只在部分網站是語言前綴的也不改值：在其他網站可能本來就有作用。
+- 整理後才開始生效的動態規則，若會取代同一網址上要求不同的規則，先停用並標記提醒。
 - 靜態規則改成比對「頁面網址＋網站」，範圍會涵蓋到以前沒擋到的頁面時，標記提醒。
 - 以前完全沒有作用、升級後卻會讓整個首頁變成要登入的規則先停用，等管理員確認。
   以前就有作用的規則不停用（停用等於把原本受保護的頁面打開）：繼續保護原本的網址，
@@ -45,7 +47,7 @@ def _notice(rule, notice, detail):
     if notice in notices:
         return
     values = {'upgrade_notice': ','.join([*notices, notice])}
-    if notice == 'paused':
+    if notice in ('paused', 'replaces'):
         values['active'] = False
     _set(rule, **values)
     _logger.warning(
@@ -103,9 +105,48 @@ def _normalize_dynamic(rule):
         return False
     if new == old:
         return False
+    if any(rule._clean_path_prefix(old, website) == normalize_prefix(old)
+           for website in rule.website_id or rule.env['website'].search([])):
+        _notice(rule, 'language', 'prefix %r is a language prefix on some websites only' % old)
+        return False
     _set(rule, path_prefix=new)
     _logger.info('woow_website_auth: rule %s path_prefix normalized %r -> %r', rule.id, old, new)
     return new != normalize_prefix(old)
+
+
+def _is_as_strict(rule, other):
+    """能通過 rule 的人是否一定也通過 other"""
+    if other.auth_mode == 'signed_in':
+        return True
+    allowed, required = (
+        {'group': r.group_id, 'multi_group': r.group_ids}.get(r.auth_mode, r.group_id.browse())
+        for r in (rule, other))
+    return bool(allowed) and all((group | group.trans_implied_ids) & required for group in allowed)
+
+
+def _pause_replacing(rules, changed):
+    """現在才開始生效的規則，不可取代同一網址上要求不同的規則（最長前綴優先，會變寬）
+
+    在新前綴底下，它取代的一定是其他規則中涵蓋這個前綴的最長那一條；更長的前綴不受影響。
+    停用一條之後，其他條取代的對象可能改變，所以重複到沒有變化為止。
+    """
+    websites = rules.env['website'].search([])
+    paused = True
+    while paused:
+        paused = False
+        for rule in changed:
+            if not rule.active:
+                continue
+            for website in rule.website_id or websites:
+                match = match_rule([
+                    {'path_prefix': other.path_prefix, 'rule': other} for other in rules
+                    if other.active and other != rule and (not other.website_id or other.website_id == website)
+                ], rule.path_prefix)
+                if match and not _is_as_strict(rule, match['rule']):
+                    _notice(rule, 'replaces', 'would replace rule %s at %s on website %s' % (
+                        match['rule'].id, rule.path_prefix, website.id))
+                    paused = True
+                    break
 
 
 def _check_dynamic_homepage(rules, changed):
@@ -113,14 +154,18 @@ def _check_dynamic_homepage(rules, changed):
     as_dicts = [{'path_prefix': rule.path_prefix, 'rule': rule} for rule in rules]
     for website in rules.env['website'].search([]):
         home = normalize_path(website.homepage_url or '/')
-        match = match_rule(
-            [d for d in as_dicts if d['rule'].website_id in (website, website.browse())], home)
+        match = True
+        while match:
+            match = match_rule([
+                d for d in as_dicts
+                if d['rule'].active and d['rule'].website_id in (website, website.browse())], home)
+            if not match or match['rule'] not in changed or match['rule'].upgrade_checked:
+                break
+            _notice(match['rule'], 'paused', 'would restrict the homepage of website %s' % website.id)
         if not match or match['rule'].upgrade_checked:
             continue
         rule = match['rule']
-        if rule in changed:
-            _notice(rule, 'paused', 'would restrict the homepage of website %s' % website.id)
-        elif home != '/' and rule._get_served_page(website, home):
+        if home != '/' and rule._get_served_page(website, home):
             _homepage(rule, website)
 
 
@@ -165,7 +210,9 @@ def migrate(cr, version):
 
     dynamic = todo.filtered(lambda rule: rule.page_type == 'dynamic')
     changed = dynamic.filtered(_normalize_dynamic)
-    _check_dynamic_homepage(Rule.search([('page_type', '=', 'dynamic')]), changed)
+    rules = Rule.search([('page_type', '=', 'dynamic')])
+    _pause_replacing(rules, changed)
+    _check_dynamic_homepage(rules, changed)
     for rule in changed.filtered('active'):
         _notice(rule, 'starts', 'prefix %s had no effect before' % rule.path_prefix)
     for rule in dynamic.filtered('active'):
