@@ -150,8 +150,8 @@ class TestPageSync(PageRuleCase):
                 self.assertIn('WACOPY', self._get('/wa-page').text)
                 rule.write({'active': True, 'auth_mode': 'group', 'group_id': self.silver.id})
                 self.assertEqual(self.generic.groups_id, self.silver)
-                # 公開的專屬頁由閘門負責
-                self.assertFalse(copy.visibility)
+                self.assertEqual(copy.groups_id, self.silver)
+                self.assertFalse(rule.visibility_conflict)
                 self.assertLogin(self._get('/wa-page'), '/wa-page')
                 rule.unlink()
                 copy.unlink()
@@ -175,9 +175,35 @@ class TestPageSync(PageRuleCase):
         copy.write({'visibility': 'password', 'visibility_password_display': 'secret'})
         rule.auth_mode = 'signed_in'
         self.assertEqual(copy.visibility, 'password')
+        # 之後設回和規則相同的保護，仍然是手動設定的
+        copy.visibility = 'connected'
         rule.active = False
-        self.assertEqual(copy.visibility, 'password')
+        self.assertEqual(copy.visibility, 'connected')
         self.assertFalse(self.generic.visibility)
+        # 手動改成公開的專屬頁由閘門負責，並提示以規則為準
+        copy.visibility = ''
+        rule.active = True
+        self.assertFalse(copy.visibility)
+        self.assertTrue(rule.visibility_conflict)
+        self.assertLogin(self._get('/wa-page'), '/wa-page')
+
+    def test_renamed_website_copy_follows_the_rule(self):
+        other = self.env['website'].create({'name': 'WA2'})
+        unrelated = self._page('/wa-page', 'WAUNRELATED', website=other, visibility='connected')
+        rule = self._static(self.generic, auth_mode='group', group_id=self.silver.id)
+        copy = self._edit_on(self.website)
+        copy.name = 'renamed'
+        self.assertNotEqual(copy.key, self.generic.key)
+        rule.auth_mode = 'signed_in'
+        self.assertEqual(copy.visibility, 'connected')
+        rule.active = False
+        self.assertFalse(copy.visibility)
+        rule.active = True
+        self.assertEqual(copy.visibility, 'connected')
+        self.assertFalse(rule.visibility_conflict)
+        rule.unlink()
+        self.assertFalse(copy.visibility)
+        self.assertEqual(unrelated.visibility, 'connected')
 
     def test_website_copy_is_not_looser_than_remaining_rules(self):
         """一個網站另有較嚴的規則：共用頁放寬時，該網站的專屬頁維持；那條規則停用後才跟著走"""

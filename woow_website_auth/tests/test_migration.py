@@ -31,6 +31,7 @@ class TestMigration14(PageRuleCase):
         """還原成舊版留下的樣子"""
         values = dict({'synced_page_id': None, 'synced_page_state': None, 'upgrade_checked': None}, **values)
         self.env.flush_all()
+        self.env.cr.execute('UPDATE website_page SET woow_synced_state = NULL')
         self.env.cr.execute('UPDATE woow_website_auth_rule SET %s WHERE id = %%s' % ', '.join(
             '%s = %%s' % name for name in values), [*values.values(), rule.id])
         self.env.invalidate_all()
@@ -213,9 +214,9 @@ class TestMigration14(PageRuleCase):
                 login = self._static(self.generic, sequence=1)
                 silver = self._static(self.generic, sequence=10, website_id=limited and self.website.id,
                                       auth_mode='group', group_id=self.silver.id)
+                self.generic.write({'visibility': 'restricted_group', 'groups_id': [(6, 0, self.silver.ids)]})
                 self._legacy(login)
                 self._legacy(silver)
-                self.generic.write({'visibility': 'restricted_group', 'groups_id': [(6, 0, self.silver.ids)]})
                 self._migrate()
                 self._migrate()
                 self.assertEqual(self.generic.groups_id, self.silver)

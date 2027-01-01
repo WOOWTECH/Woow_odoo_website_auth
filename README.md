@@ -426,6 +426,7 @@ Membership actions (`action_upgrade_to_silver`, `action_upgrade_to_gold`, `actio
 - **Never-intercepted paths** — `/web/`, `/web/static/`, `/web/assets/`, `/web/content/`, `/web/image/`, `/website/translations`, `/website/action/`, `/website/access-denied`, `/sitemap`, `/_service_worker`.
 - **Redirect loops** — a `redirect_custom` target that would itself be denied (by the same or another rule) returns 403 instead of redirecting.
 - **Renamed copies of a shared page** — when the version of one website gets a new name and a new address at the same time, rules on the shared page no longer cover it and no hint is shown. Create a rule for that page.
+- **Page visibility set by hand** — a website's own version of a shared page that has no sync record (for example one made before the upgrade) and whose visibility is exactly what the rule would set is treated as set by the rule: it changes too when the rule is relaxed, archived, moved to another page or deleted.
 - **Custom URL** — must be an address on the same website; other websites are refused on save.
 
 ### Static Page Sync

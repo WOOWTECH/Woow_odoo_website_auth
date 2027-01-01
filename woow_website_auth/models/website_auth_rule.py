@@ -412,12 +412,13 @@ class WoowWebsiteAuthRule(models.Model):
         if not page.visibility:
             # 動態規則保護公開頁、共用頁＋限定網站（不同步），都是正常用法；其他靜態規則
             # 存檔後會同步，還是公開就是有人改過，頁面屬性看起來會和實際不同
-            if self.page_type != 'static' or self.homepage_pending_ids or (self.website_id and not page.website_id):
+            if self.page_type != 'static' or page.woow_synced_state == 'public' or self.homepage_pending_ids or (self.website_id and not page.website_id):
                 return False
             return bool(self._origin) and page.id not in (
                 self.website_page_id - self._origin.website_page_id).ids
         if page.visibility == 'connected' \
-                or page.woow_synced_state == '%s %s' % (self._get_page_state(page), page.url) or self.sudo().search_count([
+                or page.woow_synced_state == self._get_sync_mark(page, self._get_page_state(page)) \
+                or self.sudo().search_count([
                 ('synced_page_id', '=', page.id),
                 ('synced_page_state', '=', self._get_page_state(page))], limit=1):
             return False  # 通過任何規則的人都已登入；或是規則自己寫入的狀態
@@ -744,7 +745,7 @@ class WoowWebsiteAuthRule(models.Model):
         共用頁的限定網站規則也算在內，直到管理員重新儲存那條規則（saved）為止。
 
         網站編輯器會替網站另建專屬頁，並複製當時的保護。同網址、狀態還是規則寫入的
-        專屬頁一併處理；狀態被人改過的不動，公開的也不動（由閘門負責）。
+        專屬頁一併處理；被人改過的不動（改成公開的由閘門負責）。
         """
         saved = saved if saved is not None else self.browse()
         Rule = self.sudo().with_context(active_test=False)
@@ -758,8 +759,11 @@ class WoowWebsiteAuthRule(models.Model):
             todo.append((page, managers, managers.mapped('synced_page_state')))
         for page, managers, states in todo:
             state = self._get_page_state(page)
-            managed = state and (state in states or page.woow_synced_state == '%s %s' % (state, page.url))
+            managed = page.woow_synced_state != 'manual' and (
+                state and state in states or page.woow_synced_state == self._get_sync_mark(page, state))
             if not managed and (state or page not in pages):
+                if state and page.woow_synced_state:
+                    page.with_context(no_cow=True).write({'woow_synced_state': 'manual'})
                 managers.filtered(lambda rule: rule.synced_page_id == page).write(
                     {'synced_page_id': False, 'synced_page_state': False})
                 continue
@@ -779,7 +783,7 @@ class WoowWebsiteAuthRule(models.Model):
             managers.filtered(lambda rule: rule.synced_page_id == page).write(
                 {'synced_page_id': False, 'synced_page_state': False})
             target = rule._get_target_page_state() if rule else ''
-            vals = {'woow_synced_state': target and '%s %s' % (target, page.url)}
+            vals = {'woow_synced_state': self._get_sync_mark(page, target)}
             if target != state:
                 vals.update(
                     visibility=target.split(':')[0],
@@ -790,11 +794,25 @@ class WoowWebsiteAuthRule(models.Model):
                 rule.write({'synced_page_id': page.id, 'synced_page_state': target})
 
     @api.model
+    def _get_sync_mark(self, page, state):
+        """規則把 page 寫成 state 時留下的紀錄"""
+        return '%s %s' % (state, page.url) if state else 'public'
+
+    @api.model
     def _get_same_pages(self, pages):
-        """同一頁（同 key、同網址）的共用版本與各網站專屬版本"""
+        """同網址的共用版本與各網站專屬版本
+
+        改過名稱的專屬頁 key 會換掉，所以目前狀態是規則寫入的也算；其他同網址的頁面不算。
+        """
         Page = self.env['website.page'].sudo().with_context(active_test=False)
-        return Page.union(*(
-            Page.search([('key', '=', page.key), ('url', '=', page.url)]) for page in pages if page.key))
+        result = Page.browse()
+        for page in pages:
+            for same in Page.search([('url', '=', page.url), ('id', '!=', page.id)]):
+                copy = page if page.website_id else same
+                if same.key == page.key or copy.woow_synced_state == self._get_sync_mark(
+                        copy, self._get_page_state(copy)):
+                    result |= same
+        return result
 
     def _get_rule_websites(self):
         """規則適用的網站；頁面屬於單一網站時以頁面的網站為準"""
