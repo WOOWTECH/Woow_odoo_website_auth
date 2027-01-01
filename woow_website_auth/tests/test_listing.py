@@ -21,7 +21,8 @@ class TestListing(PageRuleCase):
             '/website/snippet/autocomplete', headers={'Content-Type': 'application/json'},
             data=json.dumps({'jsonrpc': '2.0', 'method': 'call', 'params': {
                 'search_type': search_type, 'term': term,
-                'options': dict({'displayDescription': True}, **options)}}))
+                'options': dict(dict.fromkeys((
+                    'displayDescription', 'displayDetail', 'displayExtraLink', 'displayImage'), True), **options)}}))
         return res.json()['result']
 
     def _make_rules(self):
