@@ -325,3 +325,26 @@ class TestMigration14(PageRuleCase):
         self.assertEqual(self.generic.visibility, 'connected')
         rule.name = 'saved again'
         self.assertFalse(self.generic.visibility)
+
+    def test_newly_effective_rules_with_the_same_prefix(self):
+        """兩條都整理成同一個前綴：各自都要和原本有效的規則比，不可只比到對方"""
+        code = self.website.default_lang_id.url_code
+        self._page('/wa-page/vip', 'WAVIP')
+        for prefixes, url, old_first in [
+            (('/%s/wa-page/vip' % code, '/wa-page/vi%70'), '/wa-page/vip', True),
+            (('/%s/wa-page' % code, '/wa%2Dpage'), '/wa-page', False),
+        ]:
+            with self.subTest(url=url):
+                rules = self.Rule.browse()
+                for prefix in ('/wa-page', *prefixes) if old_first else (*prefixes, '/wa-page'):
+                    group = self.silver if prefix == '/wa-page' else self.Rule.group_id
+                    rule = self._dyn('/wa-tmp', auth_mode='group' if group else 'signed_in', group_id=group.id)
+                    rules |= self._legacy(rule, path_prefix=prefix)
+                self._migrate()
+                old = rules.filtered('group_id')
+                self.assertEqual((old.active, old.upgrade_notice), (True, False))
+                self.assertEqual((rules - old).mapped('upgrade_notice'), ['replaces', 'replaces'])
+                self.assertFalse(any((rules - old).mapped('active')))
+                self.authenticate('wauth_pg_portal', 'wauth_pg_portal')
+                self.assertRedirect(self._get(url), '/website/access-denied')
+                rules.unlink()

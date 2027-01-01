@@ -221,3 +221,13 @@ class TestPageSync(PageRuleCase):
         self.assertEqual([page.visibility for page in copies], ['connected', 'connected'])
         rule.active = False
         self.assertFalse(any(page.visibility for page in copies))
+
+    def test_pending_homepage_does_not_open_a_protected_page(self):
+        """首頁待確認、專屬首頁後來被刪掉：共用頁已經受保護，同步時不可打開"""
+        own = self._page('/wa-page', 'WAOWN', website=self.website, key=self.generic.key)
+        rule = self._static(self.generic)
+        rule.homepage_pending_ids = self.website
+        own.unlink()
+        rule.sequence = 99
+        self.assertEqual(self.generic.visibility, 'connected')
+        self.assertLogin(self._get('/wa-page'), '/wa-page')

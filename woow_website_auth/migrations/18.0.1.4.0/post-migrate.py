@@ -128,7 +128,7 @@ def _pause_replacing(rules, changed):
     """現在才開始生效的規則，不可取代同一網址上要求不同的規則（最長前綴優先，會變寬）
 
     在新前綴底下，它取代的一定是其他規則中涵蓋這個前綴的最長那一條；更長的前綴不受影響。
-    停用一條之後，其他條取代的對象可能改變，所以重複到沒有變化為止。
+    原本就有效的規則一定另外比對。停用一條之後，其他條取代的對象可能改變，所以重複到沒有變化為止。
     """
     websites = rules.env['website'].search([])
     paused = True
@@ -138,13 +138,16 @@ def _pause_replacing(rules, changed):
             if not rule.active:
                 continue
             for website in rule.website_id or websites:
-                match = match_rule([
+                others = [
                     {'path_prefix': other.path_prefix, 'rule': other} for other in rules
-                    if other.active and other != rule and (not other.website_id or other.website_id == website)
-                ], rule.path_prefix)
-                if match and not _is_as_strict(rule, match['rule']):
+                    if other.active and other != rule and (not other.website_id or other.website_id == website)]
+                # 原本就有效的規則另外比一次：不可被同樣是現在才生效的規則遮住
+                matches = [match_rule(others, rule.path_prefix), match_rule(
+                    [other for other in others if other['rule'] not in changed], rule.path_prefix)]
+                replaced = [match['rule'] for match in matches if match and not _is_as_strict(rule, match['rule'])]
+                if replaced:
                     _notice(rule, 'replaces', 'would replace rule %s at %s on website %s' % (
-                        match['rule'].id, rule.path_prefix, website.id))
+                        replaced[-1].id, rule.path_prefix, website.id))
                     paused = True
                     break
 
