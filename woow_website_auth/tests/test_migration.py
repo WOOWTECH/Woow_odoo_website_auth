@@ -81,6 +81,7 @@ class TestMigration14(PageRuleCase):
         working = self._legacy(self._dyn('/wa-page'))
         self._migrate()
         self.assertEqual((working.active, working.upgrade_notice), (True, 'homepage_open'))
+        self.assertIn('still be seen on the homepage', working.reminder)
         self.assertIn('WAGENERIC', self._get('/').text)
         self.assertLogin(self._get('/wa-page'), '/wa-page')
         answer = self.env['woow.website.auth.test'].create({'url': '/', 'website_id': self.website.id})

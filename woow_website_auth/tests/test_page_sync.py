@@ -93,6 +93,10 @@ class TestPageSync(PageRuleCase):
         self.assertEqual(self.generic.groups_id, gold)
         self._static(self.generic, sequence=0, auth_mode='group', group_id=manual.id).active = False
         self.assertEqual(self.generic.groups_id, gold)
+        independent = self._static(self.generic, sequence=9, auth_mode='group', group_id=manual.id)
+        self.assertIn('independent', independent.setting_hint)
+        self.assertNotIn('independent', login.setting_hint)
+        independent.unlink()
         best.active = False
         self.assertEqual(self.generic.groups_id, self.silver)
         silver.auth_mode = 'signed_in'
@@ -108,3 +112,86 @@ class TestPageSync(PageRuleCase):
         self.assertEqual((served.website_id, served.groups_id), (self.website, self.silver))
         served = self.Rule._get_served_page(other_site, '/wa-page')
         self.assertEqual((served.website_id.id, served.visibility), (False, 'connected'))
+
+    def _edit_on(self, website):
+        """在某個網站用編輯器改共用頁：Odoo 另建該網站的專屬頁"""
+        view = self.generic.view_id
+        view.with_context(website_id=website.id).write({
+            'arch': '<t t-name="%s"><t t-call="website.layout"><div id="wrap">WACOPY</div></t></t>' % view.key})
+        copy = self.Rule._get_served_page(website, '/wa-page')
+        self.assertEqual(copy.website_id, website)
+        return copy
+
+    def _forget(self, page):
+        """升級前就複製出來的頁面：沒有同步紀錄"""
+        self.env.flush_all()
+        self.env.cr.execute('UPDATE website_page SET woow_synced_state = NULL WHERE id = %s', [page.id])
+        self.env.invalidate_all()
+
+    def test_website_copy_follows_the_rule(self):
+        other = self.env['website'].create({'name': 'WA2', 'domain': 'http://wa2.example.com'})
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy):
+                rule = self._static(self.generic, auth_mode='group', group_id=self.silver.id)
+                copy = self._edit_on(self.website)
+                self.assertEqual(copy.groups_id, self.silver)
+                if legacy:
+                    self._forget(copy)
+                self.authenticate('wauth_pg_portal', 'wauth_pg_portal')
+                self.assertRedirect(self._get('/wa-page'), '/website/access-denied')
+                rule.auth_mode = 'signed_in'
+                self.assertEqual((copy.visibility, self.generic.visibility), ('connected', 'connected'))
+                self.assertFalse(copy.groups_id)
+                self.assertIn('WACOPY', self._get('/wa-page').text)
+                self.assertIn('WAGENERIC', self._get('/wa-page', headers={'Host': 'wa2.example.com'}).text)
+                rule.active = False
+                self.authenticate(None, None)
+                self.assertFalse(copy.visibility or self.generic.visibility)
+                self.assertIn('WACOPY', self._get('/wa-page').text)
+                rule.write({'active': True, 'auth_mode': 'group', 'group_id': self.silver.id})
+                self.assertEqual(self.generic.groups_id, self.silver)
+                # 公開的專屬頁由閘門負責
+                self.assertFalse(copy.visibility)
+                self.assertLogin(self._get('/wa-page'), '/wa-page')
+                rule.unlink()
+                copy.unlink()
+        self.assertEqual(self.Rule._get_served_page(other, '/wa-page'), self.generic)
+
+    def test_website_copy_follows_rebinding_and_deletion(self):
+        rule = self._static(self.generic)
+        copy = self._edit_on(self.website)
+        rule.website_page_id = self.other
+        self.assertFalse(copy.visibility)
+        rule.website_page_id = self.generic
+        copy.unlink()
+        copy = self._edit_on(self.website)
+        self.assertEqual(copy.visibility, 'connected')
+        rule.unlink()
+        self.assertFalse(copy.visibility)
+
+    def test_website_copy_changed_by_hand_is_kept(self):
+        rule = self._static(self.generic, auth_mode='group', group_id=self.silver.id)
+        copy = self._edit_on(self.website)
+        copy.write({'visibility': 'password', 'visibility_password_display': 'secret'})
+        rule.auth_mode = 'signed_in'
+        self.assertEqual(copy.visibility, 'password')
+        rule.active = False
+        self.assertEqual(copy.visibility, 'password')
+        self.assertFalse(self.generic.visibility)
+
+    def test_website_copy_is_not_looser_than_remaining_rules(self):
+        """一個網站另有較嚴的規則：共用頁放寬時，該網站的專屬頁維持；那條規則停用後才跟著走"""
+        other = self.env['website'].create({'name': 'WA2'})
+        rule = self._static(self.generic, auth_mode='group', group_id=self.silver.id)
+        copies = self._edit_on(self.website), self._edit_on(other)
+        limited = self._static(self.generic, website_id=self.website.id, auth_mode='group', group_id=self.silver.id)
+        rule.auth_mode = 'signed_in'
+        self.assertEqual([page.visibility for page in copies], ['restricted_group', 'connected'])
+        self.assertEqual(self.generic.visibility, 'connected')
+        uninstalled = self.env['website.page'].browse([page.id for page in copies])
+        uninstall_hook(self.env)
+        self.assertEqual(uninstalled.mapped('visibility'), ['restricted_group', 'connected'])
+        limited.active = False
+        self.assertEqual([page.visibility for page in copies], ['connected', 'connected'])
+        rule.active = False
+        self.assertFalse(any(page.visibility for page in copies))

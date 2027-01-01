@@ -263,6 +263,11 @@ class WoowWebsiteAuthRule(models.Model):
         if others:
             hints.append(_('Other rules with different requirements also cover this page (%s). '
                            'People must meet all of them.', ', '.join(others.mapped('name'))))
+            state = self._get_target_page_state()
+            if any(not self._is_met_by(rule._get_target_page_state()) and not rule._is_met_by(state)
+                   for rule in others):
+                hints.append(_('The groups of these rules are independent: people must belong to all of '
+                               'them to open the page.'))
         page = self.website_page_id if self.page_type == 'static' else self.website_page_id.browse()
         count = self.env['website'].search_count([])
         if count > 1 and not self.website_id and not page.sudo().website_id:
@@ -317,6 +322,8 @@ class WoowWebsiteAuthRule(models.Model):
             codes = (rule.upgrade_notice or '').split(',')
             if 'paused' in codes and not rule.active:
                 reminders.append(_('Archived by the upgrade, please check'))
+            elif 'homepage_open' in codes:
+                reminders.append(_('This page can still be seen on the homepage, please confirm'))
             elif codes != ['']:
                 reminders.append(_('Please check after the upgrade'))
             if rule._is_page_missing():
@@ -409,7 +416,8 @@ class WoowWebsiteAuthRule(models.Model):
                 return False
             return bool(self._origin) and page.id not in (
                 self.website_page_id - self._origin.website_page_id).ids
-        if page.visibility == 'connected' or self.sudo().search_count([
+        if page.visibility == 'connected' \
+                or page.woow_synced_state == '%s %s' % (self._get_page_state(page), page.url) or self.sudo().search_count([
                 ('synced_page_id', '=', page.id),
                 ('synced_page_state', '=', self._get_page_state(page))], limit=1):
             return False  # 通過任何規則的人都已登入；或是規則自己寫入的狀態
@@ -734,38 +742,59 @@ class WoowWebsiteAuthRule(models.Model):
 
         同一頁有多條規則時寫入最嚴的一種，不可比目前管理它的規則寬。升級前就同步到
         共用頁的限定網站規則也算在內，直到管理員重新儲存那條規則（saved）為止。
+
+        網站編輯器會替網站另建專屬頁，並複製當時的保護。同網址、狀態還是規則寫入的
+        專屬頁一併處理；狀態被人改過的不動，公開的也不動（由閘門負責）。
         """
         saved = saved if saved is not None else self.browse()
         Rule = self.sudo().with_context(active_test=False)
-        for page in pages.sudo().exists():
-            managers = Rule.search([('synced_page_id', '=', page.id)])
+        # 先記下每一頁由哪些規則管理：同步過程會改寫同步紀錄
+        todo = []
+        pages = pages.sudo().exists()
+        for page in pages | self._get_same_pages(pages.filtered(lambda page: not page.website_id)):
+            sources = page | (page.website_id and self._get_same_pages(page).filtered(
+                lambda source: not source.website_id) or page)
+            managers = Rule.search([('synced_page_id', 'in', sources.ids)])
+            todo.append((page, managers, managers.mapped('synced_page_state')))
+        for page, managers, states in todo:
             state = self._get_page_state(page)
-            managed = state in managers.mapped('synced_page_state')
+            managed = state and (state in states or page.woow_synced_state == '%s %s' % (state, page.url))
+            if not managed and (state or page not in pages):
+                managers.filtered(lambda rule: rule.synced_page_id == page).write(
+                    {'synced_page_id': False, 'synced_page_state': False})
+                continue
             rules = Rule.search([
                 ('active', '=', True),
                 ('page_type', '=', 'static'),
-                ('website_page_id', '=', page.id),
-            ])
+                '|', ('website_page_id', '=', page.id),
+                '&', ('website_page_id.url', '=', page.url), ('website_page_id.website_id', '=', False),
+            ]).filtered(lambda rule: page.website_id or rule.website_page_id == page)
             rules = (rules & managers) | rules  # 目前管理這一頁的排最前面
-            if not page.website_id:
-                rules = rules.filtered(lambda rule: not rule.website_id or (
-                    rule in managers and rule not in saved and rule._get_target_page_state() == state))
+            rules = rules.filtered(lambda rule: not rule.website_id or rule.website_id == page.website_id or (
+                rule in managers and rule not in saved and rule._get_target_page_state() == state))
             # 還沒確認要套用到首頁：設了可見性會連首頁一起鎖住，先只靠閘門保護頁面網址
             rule = rules.filtered(lambda rule: not any(
                 self._get_served_page(website, page.url) == page
                 for website in rule.homepage_pending_ids))._get_strictest()
-            managers.write({'synced_page_id': False, 'synced_page_state': False})
-            if state and not managed:
-                continue
+            managers.filtered(lambda rule: rule.synced_page_id == page).write(
+                {'synced_page_id': False, 'synced_page_state': False})
             target = rule._get_target_page_state() if rule else ''
+            vals = {'woow_synced_state': target and '%s %s' % (target, page.url)}
             if target != state:
-                # no_cow：context 帶 website_id 時也要寫在這一頁，不要另外複製一份
-                page.with_context(no_cow=True).write({
-                    'visibility': target.split(':')[0],
-                    'groups_id': [(6, 0, rule.group_id.ids if rule.auth_mode == 'group' else [])],
-                })
-            if rule:
+                vals.update(
+                    visibility=target.split(':')[0],
+                    groups_id=[(6, 0, rule.group_id.ids if rule.auth_mode == 'group' else [])])
+            # no_cow：context 帶 website_id 時也要寫在這一頁，不要另外複製一份
+            page.with_context(no_cow=True).write(vals)
+            if rule.website_page_id == page:
                 rule.write({'synced_page_id': page.id, 'synced_page_state': target})
+
+    @api.model
+    def _get_same_pages(self, pages):
+        """同一頁（同 key、同網址）的共用版本與各網站專屬版本"""
+        Page = self.env['website.page'].sudo().with_context(active_test=False)
+        return Page.union(*(
+            Page.search([('key', '=', page.key), ('url', '=', page.url)]) for page in pages if page.key))
 
     def _get_rule_websites(self):
         """規則適用的網站；頁面屬於單一網站時以頁面的網站為準"""

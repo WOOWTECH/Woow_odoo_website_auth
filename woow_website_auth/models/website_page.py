@@ -1,11 +1,14 @@
 # -*- coding: utf-8 -*-
 """website.page：選單顯示網站名、搜尋排除受保護頁、網址異動時清規則快取"""
 
-from odoo import _, api, models
+from odoo import _, api, fields, models
 
 
 class WebsitePage(models.Model):
     _inherit = 'website.page'
+
+    # 規則最後寫入的「保護狀態 網址」；Odoo 另建網站專屬頁時會一起複製，所以專屬頁也認得出來
+    woow_synced_state = fields.Char(string='Protection Written by Rules', readonly=True)
 
     @api.depends('name', 'url', 'website_id')
     @api.depends_context('woow_show_website')

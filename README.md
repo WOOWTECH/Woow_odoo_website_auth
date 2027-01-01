@@ -425,6 +425,7 @@ Membership actions (`action_upgrade_to_silver`, `action_upgrade_to_gold`, `actio
 - **Not data-layer protection** — dynamic snippets placed on a public page can still show names or cover images of records whose own page is protected. Use record rules / publication flags to protect the data itself.
 - **Never-intercepted paths** — `/web/`, `/web/static/`, `/web/assets/`, `/web/content/`, `/web/image/`, `/website/translations`, `/website/action/`, `/website/access-denied`, `/sitemap`, `/_service_worker`.
 - **Redirect loops** — a `redirect_custom` target that would itself be denied (by the same or another rule) returns 403 instead of redirecting.
+- **Renamed copies of a shared page** — when the version of one website gets a new name and a new address at the same time, rules on the shared page no longer cover it and no hint is shown. Create a rule for that page.
 - **Custom URL** — must be an address on the same website; other websites are refused on save.
 
 ### Static Page Sync
@@ -512,7 +513,7 @@ Test plans and results are documented in the `docs/plans/` directory.
 - Search, `/pages`, autocomplete and the sitemap follow the rules
 - New **Test a URL** dialog; the list and form show clearly when a rule applies to all websites
 - **When upgrading:** some rules may cover more pages than before. Open *Auth Rules → Filters → Needs Review After Upgrade* and check them; they are also listed in the upgrade log. A rule that had no effect before and would now restrict a homepage is archived until you activate it. If a rule protects a page that is also the homepage, it keeps protecting the address of that page, while the homepage itself stays as it was until you confirm on the rule
-- **When uninstalling:** pages protected by static rules keep their own visibility setting; addresses protected only by dynamic rules become public. Pages restricted to Silver / Gold stay closed to visitors, because those groups are removed with the module
+- **When uninstalling:** pages protected by static rules keep their own visibility setting; addresses protected only by dynamic rules become public. Pages restricted to Silver / Gold stay closed to visitors, because those groups are removed with the module. A page can keep only one group: when its rules require several independent groups, or are combined with a dynamic rule, only one requirement remains after uninstalling, so more people can open it
 
 ### v18.0.1.3.2 (2026-12-27) — English source, Traditional Chinese translation
 

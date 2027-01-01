@@ -48,8 +48,12 @@
                             string="I have checked it" class="btn-link" invisible="homepage_pending_ids"/>
                     <button name="action_dismiss_upgrade_notice" type="object"
                             string="Confirm: apply to the homepage too" class="btn-link"
-                            invisible="not homepage_pending_ids"
+                            invisible="not homepage_pending_ids or (page_type == 'dynamic' and auth_mode != 'signed_in')"
                             confirm="People who do not meet this rule will no longer be able to open the homepage. Continue?"/>
+                    <button name="action_dismiss_upgrade_notice" type="object"
+                            string="Confirm: apply to the homepage too" class="btn-link"
+                            invisible="not homepage_pending_ids or page_type != 'dynamic' or auth_mode == 'signed_in'"
+                            confirm="People who are not in the group of this rule, including administrators, will no longer be able to open the homepage. Continue?"/>
                 </div>
                 <div class="alert alert-warning mb-0" role="alert" invisible="not visibility_warning">
                     <field name="visibility_warning" nolabel="1"/>
