@@ -68,9 +68,37 @@ class TestListing(PageRuleCase):
         self.assertEqual(self._autocomplete('WAGENERIC')['results_count'], 0)
         self.assertEqual(self._autocomplete('WASPECIFICWORD')['results_count'], 0)
 
+    def _count_as(self, login, term='WAHIDDENWORD'):
+        self.authenticate(login, login)
+        return self._autocomplete(term)['results_count']
+
     def test_visible_to_allowed_users_and_designers(self):
-        self._static(self.secret, auth_mode='group', group_id=self.silver.id)
+        """頁面本身是公開的：清單只受規則影響，有權限的人一定看得到"""
+        self._dyn('/wa-hidden-url', auth_mode='group', group_id=self.silver.id)
         for login, count in [('wauth_pg_portal', 0), ('wauth_pg_silver', 1), ('wauth_pg_designer', 1)]:
             with self.subTest(login=login):
-                self.authenticate(login, login)
-                self.assertEqual(self._autocomplete('WAHIDDENWORD')['results_count'], count)
+                self.assertEqual(self._count_as(login), count)
+
+    def test_static_rule_lists_the_page_like_odoo_does(self):
+        """靜態規則會同步頁面的可見性：有權限的人看到的，和沒有規則、只設可見性時一樣
+
+        Odoo 各版對「有設可見性的頁面」要不要列進搜尋並不一致，所以用同設定的對照頁比，
+        規則不可以比 Odoo 多濾掉；沒權限的人一律看不到。
+        """
+        native = self._page('/wa-native-url', 'WANATIVEWORD')
+        for mode, state in [
+            ('group', {'visibility': 'restricted_group', 'groups_id': [(6, 0, self.silver.ids)]}),
+            ('signed_in', {'visibility': 'connected', 'groups_id': [(5,)]}),
+        ]:
+            native.write(state)
+            rule = self._static(self.secret, auth_mode=mode, group_id=mode == 'group' and self.silver.id)
+            self.assertEqual(self.secret.visibility, native.visibility)
+            with self.subTest(mode=mode):
+                self.assertEqual(self._count_as('wauth_pg_silver'), self._count_as('wauth_pg_silver', 'WANATIVEWORD'))
+                self.assertIn('WAHIDDENWORD', self._get('/wa-hidden-url').text)
+                self.assertEqual(self._count_as('wauth_pg_designer'), 1)
+                if mode == 'group':
+                    self.assertEqual(self._count_as('wauth_pg_portal'), 0)
+                self.authenticate(None, None)
+                self.assertEqual(self._autocomplete('WAHIDDENWORD')['results_count'], 0)
+            rule.unlink()

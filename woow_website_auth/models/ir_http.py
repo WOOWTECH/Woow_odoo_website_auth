@@ -275,7 +275,7 @@ class IrHttp(models.AbstractModel):
         except werkzeug.routing.RequestRedirect as redirect:
             # 網站的 308 改寫：看改寫後的路由
             return cls._woow_routing_rule_for(
-                website, urlsplit(redirect.new_url).path, follow=False) if follow else None
+                website, unquote(urlsplit(redirect.new_url).path), follow=False) if follow else None
         except werkzeug.exceptions.HTTPException:
             # NotFound／MethodNotAllowed：退回只看字面路徑
             return None
