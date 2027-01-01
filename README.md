@@ -426,7 +426,8 @@ Membership actions (`action_upgrade_to_silver`, `action_upgrade_to_gold`, `actio
 - **Never-intercepted paths** — `/web/`, `/web/static/`, `/web/assets/`, `/web/content/`, `/web/image/`, `/website/translations`, `/website/action/`, `/website/access-denied`, `/sitemap`, `/_service_worker`.
 - **Redirect loops** — a `redirect_custom` target that would itself be denied (by the same or another rule) returns 403 instead of redirecting.
 - **Renamed copies of a shared page** — when the version of one website gets a new name and a new address at the same time, rules on the shared page no longer cover it and no hint is shown. Create a rule for that page.
-- **Page visibility set by hand** — a website's own version of a shared page that has no sync record (for example one made before the upgrade) and whose visibility is exactly what the rule would set is treated as set by the rule: it changes too when the rule is relaxed, archived, moved to another page or deleted.
+- **Page visibility set by hand** — a website's own version of a shared page that has no sync record (for example one made before the upgrade) and whose visibility is exactly what the rule would set is treated as set by the rule: it changes too when the rule is relaxed, archived, moved to another page or deleted. Otherwise a page whose visibility was changed by hand is no longer updated by rules, even if it is set back to the same value. To hand it back, set it to Public and save the rule; a website's own version stays Public in its page properties and is protected by the rule at its address instead.
+- **Own version at a new address** — when the address of a website's own version changes, rules on the shared page no longer update it: it keeps its current visibility, also after the rule is relaxed or archived. Change it in the page properties.
 - **Custom URL** — must be an address on the same website; other websites are refused on save.
 
 ### Static Page Sync

@@ -6,14 +6,19 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 18.0-20250807\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2027-01-01 19:00+0000\n"
-"PO-Revision-Date: 2027-01-01 19:00+0000\n"
+"POT-Creation-Date: 2027-01-01 20:47+0000\n"
+"PO-Revision-Date: 2027-01-01 20:47+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
 "Plural-Forms: \n"
+
+#. module: woow_website_auth
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_form
+msgid "/membership/upgrade"
+msgstr ""
 
 #. module: woow_website_auth
 #: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_form
@@ -42,6 +47,12 @@ msgid "<i class=\"fa fa-sign-out me-1\"/> Log Out and Switch Account"
 msgstr ""
 
 #. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid "A website has its own version at another address"
+msgstr ""
+
+#. module: woow_website_auth
 #: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_form
 msgid "Access Control"
 msgstr ""
@@ -57,14 +68,21 @@ msgid "Active"
 msgstr ""
 
 #. module: woow_website_auth
-#: model:ir.model.fields.selection,name:woow_website_auth.selection__woow_website_auth_rule__upgrade_notice__starts
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_search
+msgid "Active or Needs Review"
+msgstr ""
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
 msgid ""
 "After the last upgrade this rule also applies to pages it did not reach "
 "before. Please check that this is what you want."
 msgstr ""
 
 #. module: woow_website_auth
-#: model:ir.model.fields.selection,name:woow_website_auth.selection__woow_website_auth_rule__upgrade_notice__homepage
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
 msgid ""
 "After the last upgrade this rule also applies to the homepage of a website. "
 "Please check that this is what you want."
@@ -100,6 +118,12 @@ msgid "Archived"
 msgstr ""
 
 #. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid "Archived by the upgrade, please check"
+msgstr ""
+
+#. module: woow_website_auth
 #: model:ir.model.fields.selection,name:woow_website_auth.selection__woow_website_auth_test__result__password
 msgid "Asked for the page password"
 msgstr ""
@@ -130,8 +154,18 @@ msgid ""
 msgstr ""
 
 #. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__upgrade_checked
+msgid "Checked by the Upgrade"
+msgstr ""
+
+#. module: woow_website_auth
 #: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_test_view_form
 msgid "Close"
+msgstr ""
+
+#. module: woow_website_auth
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_form
+msgid "Confirm: apply to the homepage too"
 msgstr ""
 
 #. module: woow_website_auth
@@ -203,8 +237,9 @@ msgstr ""
 msgid ""
 "Dynamic pages: when several rules match, the longest URL prefix wins; this "
 "order only breaks ties between prefixes of the same length (lower number = "
-"higher priority). Static pages: this order applies when the same page has "
-"several rules. Drag to reorder."
+"higher priority). Static pages: when the same page has several rules, people"
+" must meet all of them; this order only decides which rule is shown or "
+"redirects first. Drag to reorder."
 msgstr ""
 
 #. module: woow_website_auth
@@ -247,6 +282,11 @@ msgstr ""
 #. module: woow_website_auth
 #: model:ir.model,name:woow_website_auth.model_ir_http
 msgid "HTTP Routing"
+msgstr ""
+
+#. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__homepage_pending_ids
+msgid "Homepage Not Covered Yet"
 msgstr ""
 
 #. module: woow_website_auth
@@ -328,6 +368,7 @@ msgid "Multiple Groups (Any)"
 msgstr ""
 
 #. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__upgrade_notice
 #: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_search
 msgid "Needs Review After Upgrade"
 msgstr ""
@@ -342,8 +383,16 @@ msgstr ""
 #. odoo-python
 #: code:addons/woow_website_auth/models/website_auth_rule.py:0
 msgid ""
-"No page or route was found under this prefix, so the rule has no effect "
-"right now."
+"No page address can match the URL prefix of this rule, so it protects "
+"nothing. Please correct the prefix."
+msgstr ""
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"No page or route was found under this prefix, so there is nothing to protect"
+" right now."
 msgstr ""
 
 #. module: woow_website_auth
@@ -353,9 +402,24 @@ msgid "No website is selected, so this rule applies to all %s websites."
 msgstr ""
 
 #. module: woow_website_auth
+#: model:ir.model.fields,help:woow_website_auth.field_woow_website_auth_rule__homepage_pending_ids
+msgid ""
+"On these websites the rule protects its own address, but not yet the same "
+"page opened as the homepage"
+msgstr ""
+
+#. module: woow_website_auth
 #. odoo-python
 #: code:addons/woow_website_auth/models/res_partner.py:0
 msgid "Only membership managers can modify membership levels."
+msgstr ""
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"Other rules with different requirements also cover this page (%s). People "
+"must meet all of them."
 msgstr ""
 
 #. module: woow_website_auth
@@ -387,6 +451,12 @@ msgstr ""
 #. module: woow_website_auth
 #. odoo-python
 #: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid "Page deleted"
+msgstr ""
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
 msgid "Password: both apply"
 msgstr ""
 
@@ -401,6 +471,31 @@ msgstr ""
 #: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__display_path
 #: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_tree
 msgid "Path"
+msgstr ""
+
+#. module: woow_website_auth
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_form
+msgid ""
+"People who are not in the group of this rule, including administrators, will"
+" no longer be able to open the homepage. Continue?"
+msgstr ""
+
+#. module: woow_website_auth
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_form
+msgid ""
+"People who do not meet this rule will no longer be able to open the "
+"homepage. Continue?"
+msgstr ""
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid "Please check after the upgrade"
+msgstr ""
+
+#. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_website_page__woow_synced_state
+msgid "Protection Written by Rules"
 msgstr ""
 
 #. module: woow_website_auth
@@ -465,6 +560,11 @@ msgid "Redirected to the login page"
 msgstr ""
 
 #. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__reminder
+msgid "Reminder"
+msgstr ""
+
+#. module: woow_website_auth
 #. odoo-python
 #: code:addons/woow_website_auth/models/website_auth_rule.py:0
 msgid "Restricted group: both apply"
@@ -482,6 +582,13 @@ msgstr ""
 msgid ""
 "Rule \"%(rule)s\" is not applied: its address \"%(prefix)s\" differs in "
 "upper/lower case."
+msgstr ""
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_test.py:0
+msgid ""
+"Rule \"%s\" is not applied to the homepage yet. Open the rule to confirm it."
 msgstr ""
 
 #. module: woow_website_auth
@@ -512,6 +619,13 @@ msgstr ""
 msgid ""
 "Rules never apply to this address: it belongs to the login page, assets, "
 "sitemap or another address that is always left open."
+msgstr ""
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_test.py:0
+msgid ""
+"Rules never apply to this address: it is a file that belongs to a module."
 msgstr ""
 
 #. module: woow_website_auth
@@ -549,6 +663,12 @@ msgstr ""
 #. module: woow_website_auth
 #: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__setting_hint
 msgid "Setting Hint"
+msgstr ""
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid "Several rules for this page"
 msgstr ""
 
 #. module: woow_website_auth
@@ -633,10 +753,43 @@ msgstr ""
 
 #. module: woow_website_auth
 #. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"The URL prefix \"/\" only covers the homepage, not the whole website. Please"
+" use a static page rule for the homepage."
+msgstr ""
+
+#. module: woow_website_auth
+#. odoo-python
 #: code:addons/woow_website_auth/models/website_auth_test.py:0
 msgid ""
 "The custom URL is restricted for this person too, so a 403 page is shown "
 "instead of redirecting in circles."
+msgstr ""
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"The custom URL must be an address on this website, without the domain, e.g. "
+"/membership/upgrade. Redirecting to another website is not supported. Rule: "
+"%s"
+msgstr ""
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"The custom URL of this rule points to another website. Visitors are sent to "
+"the same path on this website instead. Please correct the custom URL."
+msgstr ""
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"The groups of these rules are independent: people must belong to all of them"
+" to open the page."
 msgstr ""
 
 #. module: woow_website_auth
@@ -681,10 +834,47 @@ msgid ""
 msgstr ""
 
 #. module: woow_website_auth
-#: model:ir.model.fields.selection,name:woow_website_auth.selection__woow_website_auth_rule__upgrade_notice__other_sites
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"The page of this rule belongs to another website than the one selected. The "
+"rule only protects the page on the website of the page. Please correct the "
+"page or the website."
+msgstr ""
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"The page of this rule has several rules with different requirements. Since "
+"the last upgrade people must meet all of them. The existing page protection "
+"was not loosened. Please check that this is what you want."
+msgstr ""
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"The page of this rule is also the homepage of a website. The rule still "
+"protects the address of the page, but the page can currently be seen by "
+"opening the homepage, as before the upgrade. Confirm to apply the rule to "
+"the homepage too."
+msgstr ""
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
 msgid ""
 "The page of this rule is shared by several websites and is still restricted "
 "on all of them. Save the rule again to restrict only the selected website."
+msgstr ""
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"The page of this rule was deleted, so the rule protects nothing. Choose "
+"another page or archive the rule."
 msgstr ""
 
 #. module: woow_website_auth
@@ -693,6 +883,14 @@ msgstr ""
 msgid ""
 "The rules let this person through, but the page properties also set the "
 "visibility to \"%s\". Both apply."
+msgstr ""
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"The website \"%(website)s\" has its own version of this page at %(url)s. "
+"This rule does not cover it; create a rule for that page if needed."
 msgstr ""
 
 #. module: woow_website_auth
@@ -717,10 +915,22 @@ msgid "There is currently no published page at this address."
 msgstr ""
 
 #. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_test.py:0
+msgid "This address always requires signing in, with or without rules."
+msgstr ""
+
+#. module: woow_website_auth
 #: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_test_view_form
 msgid ""
 "This only works out the result of the saved rules. It does not open the page"
 " or change anything."
+msgstr ""
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid "This page can still be seen on the homepage, please confirm"
 msgstr ""
 
 #. module: woow_website_auth
@@ -730,18 +940,29 @@ msgid "This person meets all matching rules."
 msgstr ""
 
 #. module: woow_website_auth
-#: model:ir.model.fields.selection,name:woow_website_auth.selection__woow_website_auth_rule__upgrade_notice__review
-msgid ""
-"This rule cannot take effect as it is set. Please correct its URL prefix, "
-"page or website."
-msgstr ""
-
-#. module: woow_website_auth
-#: model:ir.model.fields.selection,name:woow_website_auth.selection__woow_website_auth_rule__upgrade_notice__paused
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
 msgid ""
 "This rule had no effect before the last upgrade and would now restrict the "
 "homepage of a website, so it was archived. Check it, then activate it again "
 "if you need it."
+msgstr ""
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"This rule has no page, so it protects nothing. Choose a page or archive the "
+"rule."
+msgstr ""
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"This rule uses a group that was created by hand. Before the upgrade the "
+"members of that group were refused; now they can open the pages. Please "
+"check who is in the group."
 msgstr ""
 
 #. module: woow_website_auth
@@ -799,7 +1020,7 @@ msgid "URL prefix must start with /. Rule: %s"
 msgstr ""
 
 #. module: woow_website_auth
-#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__upgrade_notice
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__upgrade_notice_text
 msgid "Upgrade Notice"
 msgstr ""
 

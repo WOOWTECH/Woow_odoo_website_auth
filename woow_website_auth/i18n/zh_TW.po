@@ -18,6 +18,11 @@ msgstr ""
 
 #. module: woow_website_auth
 #: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_form
+msgid "/membership/upgrade"
+msgstr "/membership/upgrade"
+
+#. module: woow_website_auth
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_form
 #: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_test_view_form
 msgid "/shop"
 msgstr "/shop"
@@ -43,6 +48,12 @@ msgid "<i class=\"fa fa-sign-out me-1\"/> Log Out and Switch Account"
 msgstr "<i class=\"fa fa-sign-out me-1\"/> 登出並切換帳號"
 
 #. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid "A website has its own version at another address"
+msgstr "有網站的專屬版本在別的網址"
+
+#. module: woow_website_auth
 #: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_form
 msgid "Access Control"
 msgstr "存取控制"
@@ -58,14 +69,21 @@ msgid "Active"
 msgstr "啟用"
 
 #. module: woow_website_auth
-#: model:ir.model.fields.selection,name:woow_website_auth.selection__woow_website_auth_rule__upgrade_notice__starts
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_search
+msgid "Active or Needs Review"
+msgstr "啟用中或待確認"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
 msgid ""
 "After the last upgrade this rule also applies to pages it did not reach "
 "before. Please check that this is what you want."
 msgstr "上次升級後，這條規則也會套用到以前沒有涵蓋的頁面，請確認這是您要的。"
 
 #. module: woow_website_auth
-#: model:ir.model.fields.selection,name:woow_website_auth.selection__woow_website_auth_rule__upgrade_notice__homepage
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
 msgid ""
 "After the last upgrade this rule also applies to the homepage of a website. "
 "Please check that this is what you want."
@@ -101,6 +119,12 @@ msgid "Archived"
 msgstr "已封存"
 
 #. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid "Archived by the upgrade, please check"
+msgstr "升級時已停用，請確認"
+
+#. module: woow_website_auth
 #: model:ir.model.fields.selection,name:woow_website_auth.selection__woow_website_auth_test__result__password
 msgid "Asked for the page password"
 msgstr "要求輸入頁面密碼"
@@ -131,9 +155,19 @@ msgid ""
 msgstr "可透過 res.partner 的會員 action（含 JSON-RPC call_kw）升級／降級 portal 使用者的會員等級。API／AI bot 帳號需加入此群組。"
 
 #. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__upgrade_checked
+msgid "Checked by the Upgrade"
+msgstr "升級時已檢查"
+
+#. module: woow_website_auth
 #: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_test_view_form
 msgid "Close"
 msgstr "關閉"
+
+#. module: woow_website_auth
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_form
+msgid "Confirm: apply to the homepage too"
+msgstr "確認：首頁也套用"
 
 #. module: woow_website_auth
 #: model:ir.model,name:woow_website_auth.model_res_partner
@@ -206,9 +240,10 @@ msgstr "動態頁面規則必須填寫 URL 前綴。規則：%s"
 msgid ""
 "Dynamic pages: when several rules match, the longest URL prefix wins; this "
 "order only breaks ties between prefixes of the same length (lower number = "
-"higher priority). Static pages: this order applies when the same page has "
-"several rules. Drag to reorder."
-msgstr "動態頁面：多條規則命中時以最長的 URL 前綴優先，前綴長度相同時才依此排序（數字越小優先級越高）；靜態頁面：同一頁面有多條規則時依此排序。拖曳可調整順序"
+"higher priority). Static pages: when the same page has several rules, people"
+" must meet all of them; this order only decides which rule is shown or "
+"redirects first. Drag to reorder."
+msgstr "動態頁面：同時符合多條規則時，URL 前綴最長的優先；這個順序只在前綴長度相同時使用（數字越小越優先）。靜態頁面：同一頁有多條規則時必須全部符合；這個順序只決定先用哪一條的拒絕行為。可拖曳調整。"
 
 #. module: woow_website_auth
 #: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_test__reason
@@ -251,6 +286,11 @@ msgstr "驗證模式為「指定群組」時必須選擇一個群組。規則：
 #: model:ir.model,name:woow_website_auth.model_ir_http
 msgid "HTTP Routing"
 msgstr "HTTP 路由"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__homepage_pending_ids
+msgid "Homepage Not Covered Yet"
+msgstr "首頁尚未套用"
 
 #. module: woow_website_auth
 #: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_form
@@ -331,6 +371,7 @@ msgid "Multiple Groups (Any)"
 msgstr "多群組（任一）"
 
 #. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__upgrade_notice
 #: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_search
 msgid "Needs Review After Upgrade"
 msgstr "升級後待確認"
@@ -345,9 +386,17 @@ msgstr "這個網站沒有啟用中的規則涵蓋這個網址。"
 #. odoo-python
 #: code:addons/woow_website_auth/models/website_auth_rule.py:0
 msgid ""
-"No page or route was found under this prefix, so the rule has no effect "
-"right now."
-msgstr "這個前綴底下目前沒有任何頁面，所以規則暫時沒有作用。"
+"No page address can match the URL prefix of this rule, so it protects "
+"nothing. Please correct the prefix."
+msgstr "沒有任何網址會符合這條規則的 URL 前綴，所以它沒有保護任何頁面，請修正前綴。"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"No page or route was found under this prefix, so there is nothing to protect"
+" right now."
+msgstr "這個前綴底下目前沒有任何頁面，所以暫時沒有東西可以保護。"
 
 #. module: woow_website_auth
 #. odoo-python
@@ -356,10 +405,25 @@ msgid "No website is selected, so this rule applies to all %s websites."
 msgstr "沒有選擇網站，所以這條規則會套用到全部 %s 個網站。"
 
 #. module: woow_website_auth
+#: model:ir.model.fields,help:woow_website_auth.field_woow_website_auth_rule__homepage_pending_ids
+msgid ""
+"On these websites the rule protects its own address, but not yet the same "
+"page opened as the homepage"
+msgstr "在這些網站上，規則會保護頁面自己的網址，但從首頁開啟同一頁時還沒有套用"
+
+#. module: woow_website_auth
 #. odoo-python
 #: code:addons/woow_website_auth/models/res_partner.py:0
 msgid "Only membership managers can modify membership levels."
 msgstr "只有會員等級管理員可以變更會員等級。"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"Other rules with different requirements also cover this page (%s). People "
+"must meet all of them."
+msgstr "這一頁還有其他要求不同的規則（%s），必須全部符合才能開啟。"
 
 #. module: woow_website_auth
 #: model:ir.model,name:woow_website_auth.model_website_page
@@ -390,6 +454,12 @@ msgstr "頁面可見性警告"
 #. module: woow_website_auth
 #. odoo-python
 #: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid "Page deleted"
+msgstr "頁面已刪除"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
 msgid "Password: both apply"
 msgstr "密碼：兩者都要通過"
 
@@ -405,6 +475,31 @@ msgstr "可直接貼上瀏覽器的網址，例如 /shop 或 https://www.example
 #: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_tree
 msgid "Path"
 msgstr "路徑"
+
+#. module: woow_website_auth
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_form
+msgid ""
+"People who are not in the group of this rule, including administrators, will"
+" no longer be able to open the homepage. Continue?"
+msgstr "不在這條規則群組裡的人（包括管理員）將無法再開啟首頁，要繼續嗎？"
+
+#. module: woow_website_auth
+#: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_form
+msgid ""
+"People who do not meet this rule will no longer be able to open the "
+"homepage. Continue?"
+msgstr "不符合這條規則的人將無法再開啟首頁，要繼續嗎？"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid "Please check after the upgrade"
+msgstr "升級後請確認"
+
+#. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_website_page__woow_synced_state
+msgid "Protection Written by Rules"
+msgstr "規則寫入的保護"
 
 #. module: woow_website_auth
 #: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_form
@@ -468,6 +563,11 @@ msgid "Redirected to the login page"
 msgstr "導向登入頁"
 
 #. module: woow_website_auth
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__reminder
+msgid "Reminder"
+msgstr "提醒"
+
+#. module: woow_website_auth
 #. odoo-python
 #: code:addons/woow_website_auth/models/website_auth_rule.py:0
 msgid "Restricted group: both apply"
@@ -486,6 +586,13 @@ msgid ""
 "Rule \"%(rule)s\" is not applied: its address \"%(prefix)s\" differs in "
 "upper/lower case."
 msgstr "規則「%(rule)s」沒有套用：它的網址「%(prefix)s」大小寫不同。"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_test.py:0
+msgid ""
+"Rule \"%s\" is not applied to the homepage yet. Open the rule to confirm it."
+msgstr "規則「%s」還沒有套用到首頁，請開啟規則確認。"
 
 #. module: woow_website_auth
 #. odoo-python
@@ -516,6 +623,13 @@ msgid ""
 "Rules never apply to this address: it belongs to the login page, assets, "
 "sitemap or another address that is always left open."
 msgstr "規則永遠不會套用到這個網址：它屬於登入頁、靜態資源、sitemap 或其他一律開放的網址。"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_test.py:0
+msgid ""
+"Rules never apply to this address: it is a file that belongs to a module."
+msgstr "規則永遠不會套用到這個網址：它是模組附帶的檔案。"
 
 #. module: woow_website_auth
 #. odoo-python
@@ -553,6 +667,12 @@ msgstr "排序"
 #: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__setting_hint
 msgid "Setting Hint"
 msgstr "設定提示"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid "Several rules for this page"
+msgstr "這一頁有多條規則"
 
 #. module: woow_website_auth
 #: model:ir.model.fields.selection,name:woow_website_auth.selection__woow_website_auth_rule__deny_action__render_403
@@ -636,11 +756,44 @@ msgstr "測試網站網址"
 
 #. module: woow_website_auth
 #. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"The URL prefix \"/\" only covers the homepage, not the whole website. Please"
+" use a static page rule for the homepage."
+msgstr "URL 前綴「/」只涵蓋首頁，不是整個網站。要保護首頁請改用靜態頁面規則。"
+
+#. module: woow_website_auth
+#. odoo-python
 #: code:addons/woow_website_auth/models/website_auth_test.py:0
 msgid ""
 "The custom URL is restricted for this person too, so a 403 page is shown "
 "instead of redirecting in circles."
 msgstr "自訂網址對這個人也有限制，為避免不停重新導向，改顯示 403 頁面。"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"The custom URL must be an address on this website, without the domain, e.g. "
+"/membership/upgrade. Redirecting to another website is not supported. Rule: "
+"%s"
+msgstr "自訂網址必須是本網站的網址，不要包含網域，例如 /membership/upgrade。不支援導向其他網站。規則：%s"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"The custom URL of this rule points to another website. Visitors are sent to "
+"the same path on this website instead. Please correct the custom URL."
+msgstr "這條規則的自訂網址指向其他網站，訪客實際上會被導向本網站的相同路徑，請修正自訂網址。"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"The groups of these rules are independent: people must belong to all of them"
+" to open the page."
+msgstr "這些規則的群組互不包含：要同時在這些群組裡才打得開這一頁。"
 
 #. module: woow_website_auth
 #. odoo-python
@@ -684,11 +837,48 @@ msgid ""
 msgstr "頁面「%s」在頁面屬性設為公開。以這條規則為準：不符合規則的訪客還是打不開。"
 
 #. module: woow_website_auth
-#: model:ir.model.fields.selection,name:woow_website_auth.selection__woow_website_auth_rule__upgrade_notice__other_sites
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"The page of this rule belongs to another website than the one selected. The "
+"rule only protects the page on the website of the page. Please correct the "
+"page or the website."
+msgstr "這條規則的頁面屬於另一個網站，不是所選的網站。規則只會在頁面所屬的網站保護它，請修正頁面或網站。"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"The page of this rule has several rules with different requirements. Since "
+"the last upgrade people must meet all of them. The existing page protection "
+"was not loosened. Please check that this is what you want."
+msgstr "這條規則的頁面有多條要求不同的規則。上次升級後必須全部符合才能開啟，頁面原有的保護沒有放寬。請確認這是你要的。"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"The page of this rule is also the homepage of a website. The rule still "
+"protects the address of the page, but the page can currently be seen by "
+"opening the homepage, as before the upgrade. Confirm to apply the rule to "
+"the homepage too."
+msgstr "這條規則的頁面同時是某個網站的首頁。規則仍然保護頁面的網址，但從首頁進來目前仍看得到這一頁，和升級前一樣。確認後，首頁也會套用這條規則。"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
 msgid ""
 "The page of this rule is shared by several websites and is still restricted "
 "on all of them. Save the rule again to restrict only the selected website."
 msgstr "這條規則的頁面由多個網站共用，目前在所有網站都受限制。重新儲存規則後，就只限制所選的網站。"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"The page of this rule was deleted, so the rule protects nothing. Choose "
+"another page or archive the rule."
+msgstr "這條規則的頁面已經刪除，所以它沒有保護任何頁面。請改選其他頁面或封存規則。"
 
 #. module: woow_website_auth
 #. odoo-python
@@ -697,6 +887,14 @@ msgid ""
 "The rules let this person through, but the page properties also set the "
 "visibility to \"%s\". Both apply."
 msgstr "規則會放行這個人，但頁面屬性的可見性另外設為「%s」，兩者都要通過。"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"The website \"%(website)s\" has its own version of this page at %(url)s. "
+"This rule does not cover it; create a rule for that page if needed."
+msgstr "網站「%(website)s」的這一頁有專屬版本，網址是 %(url)s。這條規則沒有涵蓋它，需要時請為那一頁另建規則。"
 
 #. module: woow_website_auth
 #. odoo-python
@@ -720,6 +918,12 @@ msgid "There is currently no published page at this address."
 msgstr "這個網址目前沒有已發布的頁面。"
 
 #. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_test.py:0
+msgid "This address always requires signing in, with or without rules."
+msgstr "這個網址本來就要登入，和規則無關。"
+
+#. module: woow_website_auth
 #: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_test_view_form
 msgid ""
 "This only works out the result of the saved rules. It does not open the page"
@@ -728,24 +932,41 @@ msgstr "這裡只依已儲存的規則計算結果，不會開啟頁面，也不
 
 #. module: woow_website_auth
 #. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid "This page can still be seen on the homepage, please confirm"
+msgstr "首頁仍可看到這頁，請確認"
+
+#. module: woow_website_auth
+#. odoo-python
 #: code:addons/woow_website_auth/models/website_auth_test.py:0
 msgid "This person meets all matching rules."
 msgstr "這個人符合所有命中的規則。"
 
 #. module: woow_website_auth
-#: model:ir.model.fields.selection,name:woow_website_auth.selection__woow_website_auth_rule__upgrade_notice__review
-msgid ""
-"This rule cannot take effect as it is set. Please correct its URL prefix, "
-"page or website."
-msgstr "這條規則照目前的設定不會生效，請修正 URL 前綴、頁面或網站。"
-
-#. module: woow_website_auth
-#: model:ir.model.fields.selection,name:woow_website_auth.selection__woow_website_auth_rule__upgrade_notice__paused
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
 msgid ""
 "This rule had no effect before the last upgrade and would now restrict the "
 "homepage of a website, so it was archived. Check it, then activate it again "
 "if you need it."
 msgstr "這條規則在上次升級前沒有作用，升級後會限制網站首頁，所以先封存。確認後若有需要，請再啟用。"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"This rule has no page, so it protects nothing. Choose a page or archive the "
+"rule."
+msgstr "這條規則沒有選擇頁面，所以沒有保護任何頁面。請選擇頁面或封存規則。"
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"This rule uses a group that was created by hand. Before the upgrade the "
+"members of that group were refused; now they can open the pages. Please "
+"check who is in the group."
+msgstr "這條規則使用手動建立的群組。升級前這個群組的成員會被擋下，現在可以開啟頁面，請確認群組裡有哪些人。"
 
 #. module: woow_website_auth
 #: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_test__url
@@ -802,7 +1023,7 @@ msgid "URL prefix must start with /. Rule: %s"
 msgstr "URL 前綴必須以「/」開頭。規則：%s"
 
 #. module: woow_website_auth
-#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__upgrade_notice
+#: model:ir.model.fields,field_description:woow_website_auth.field_woow_website_auth_rule__upgrade_notice_text
 msgid "Upgrade Notice"
 msgstr "升級提醒"
 

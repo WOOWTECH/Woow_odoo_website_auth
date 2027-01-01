@@ -59,8 +59,9 @@ class TestMigration14(PageRuleCase):
 
     def test_newly_effective_homepage_rules_are_paused(self):
         home = self.env.ref('website.homepage_page')
+        # 資料庫可能已有其他網站：它們的首頁也要是公開的，才是「以前完全沒有作用」
         self.env['website.page'].search([
-            ('url', '=', '/'), ('website_id', '=', self.website.id)]).write({'visibility': ''})
+            ('url', '=', '/'), ('website_id', '!=', False)]).write({'visibility': ''})
         if not self.Rule._get_served_page(self.website, '/').website_id:
             self._page('/', 'WAHOME', website=self.website, key=home.key)
         rule = self._legacy(self._static(home))
