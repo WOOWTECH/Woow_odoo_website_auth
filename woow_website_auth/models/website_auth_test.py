@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
 """「測試網址」：用和閘門同一套判斷，告訴管理員某個人開某個網址會怎樣（唯讀）"""
 
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from odoo import _, api, fields, models
+from odoo.http import root
 from odoo.tools import escape_psql
 
 from .ir_http import _BYPASS_PREFIXES, _DESIGNER_GROUP, path_under_prefix
@@ -65,16 +66,26 @@ class WoowWebsiteAuthTest(models.TransientModel):
         user = (self.user_id if self.visitor == 'user' else website.user_id).sudo()
         path = '/' + Rule._clean_path_prefix(urlsplit(self.url.strip()).path, website).lstrip('/')
 
+        route = IrHttp._woow_routing_rule_for(website, path)
         rules, denying = IrHttp._woow_check_url(website, user, path)
+        never = self._get_never_reason(website, path, route, rules)
+        if never:
+            rules, denying = [], None
         values = {
             'rule_ids': [(6, 0, [rule['id'] for rule in rules])],
             'denying_rule_id': denying and denying['id'],
-            'never_checked': False,
+            'never_checked': bool(never),
             'redirect_url': False,
             'result': 'allow',
         }
         reasons = []
-        if denying:
+        needs_login = route is not None and route.endpoint.routing['auth'] == 'user' and user._is_public()
+        if needs_login:
+            # 路由本身的登入檢查在規則之前
+            values.update(denying_rule_id=False, result='login',
+                          redirect_url='/web/login?redirect=%s' % quote(path))
+            reasons.append(_('This address always requires signing in, with or without rules.'))
+        elif denying:
             target = IrHttp._woow_deny_url(website, denying, user, path)
             values['redirect_url'] = target
             values['result'] = (
@@ -91,10 +102,8 @@ class WoowWebsiteAuthTest(models.TransientModel):
         elif rules:
             reasons.append(_('This person meets all matching rules.'))
         else:
-            never = self._get_never_reason(website, path)
-            values['never_checked'] = bool(never)
             reasons.append(never or _('No active rule covers this address on this website.'))
-        if not denying and not values['never_checked']:
+        if not denying and not never and not needs_login:
             reasons += self._apply_page(values, website, user, path)
         reasons += self._get_notes(website, path, rules)
         values['reason'] = '\n'.join(reasons)
@@ -141,17 +150,23 @@ class WoowWebsiteAuthTest(models.TransientModel):
     def _get_rule_name(self, rule):
         return self.env['woow.website.auth.rule'].sudo().browse(rule['id']).name
 
-    def _get_never_reason(self, website, path):
-        """這個網址永遠不會經過規則的原因；會經過則回 False"""
-        route = self.env['ir.http']._woow_routing_rule_for(website, path)
-        if path.startswith(_BYPASS_PREFIXES):
+    def _get_never_reason(self, website, path, route, rules):
+        """這個網址永遠不會經過規則的原因；會經過則回 False
+
+        順序和真正的請求相同：模組檔案、路由、附件，最後才是頁面。
+        """
+        if root.get_static_file(path):
+            return _('Rules never apply to this address: it is a file that belongs to a module.')
+        if route is None:
+            attachment = self.env['ir.attachment'].sudo()._get_serve_attachment(path)
+            if attachment.store_fname or attachment.db_datas:
+                return _('Rules never apply to this address: it is an image or an attachment.')
+        if path.startswith(_BYPASS_PREFIXES) and not rules:
             return _('Rules never apply to this address: it belongs to the login page, assets, '
                      'sitemap or another address that is always left open.')
         if route is not None and not route.endpoint.routing.get('website'):
             return _('Rules never apply to this address: it is not a website page (backend or API). '
                      'It has its own access control.')
-        if route is None and self.env['ir.attachment'].sudo().search_count([('url', '=', path)], limit=1):
-            return _('Rules never apply to this address: it is an image or an attachment.')
         return False
 
     def _get_notes(self, website, path, rules):
@@ -168,6 +183,11 @@ class WoowWebsiteAuthTest(models.TransientModel):
         home = website.homepage_url
         if path == '/' and home and home != '/':
             notes.append(_('The homepage of this website is set to %s; rules for that address apply too.', home))
+        if path == '/':
+            notes += [
+                _('Rule "%s" is not applied to the homepage yet. Open the rule to confirm it.',
+                  self._get_rule_name(rule))
+                for rule in Rule.sudo()._get_active_rules(website.id) if rule['homepage_pending']]
         for rule in Rule.sudo().browse(matched):
             if rule.visibility_warning:
                 notes.append(rule.visibility_warning)

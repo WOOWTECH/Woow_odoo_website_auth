@@ -161,3 +161,43 @@ class TestPageRules(PageRuleCase):
                 self.authenticate('wauth_pg_portal', 'wauth_pg_portal')
                 self.assertRedirect(self._get('/wa-page'), '/website/access-denied')
             rule.active = False
+
+    def test_all_static_rules_of_a_page_must_pass(self):
+        """同一頁多條規則：不論順序、限不限網站，全部通過才放行；其他網站只看自己的規則"""
+        other = self.env['website'].create({'name': 'WA2', 'domain': 'http://wa2.example.com'})
+        silver = {'auth_mode': 'group', 'group_id': self.silver.id}
+        for limited in (False, True):
+            for login_first in (True, False):
+                with self.subTest(limited=limited, login_first=login_first):
+                    rules = self._static(self.generic, sequence=1 if login_first else 10)
+                    rules |= self._static(
+                        self.generic, sequence=5, website_id=limited and self.website.id, **silver)
+                    self.assertEqual(
+                        self.generic.visibility, 'connected' if limited else 'restricted_group')
+                    self.authenticate('wauth_pg_portal', 'wauth_pg_portal')
+                    self.assertRedirect(self._get('/wa-page'), '/website/access-denied')
+                    res = self._get('/wa-page', headers={'Host': 'wa2.example.com'})
+                    self.assertEqual(res.status_code == 200, limited)
+                    answer = self.env['woow.website.auth.test'].create({
+                        'url': '/wa-page', 'website_id': self.website.id,
+                        'visitor': 'user', 'user_id': self.portal.id})
+                    answer.action_test()
+                    self.assertEqual((answer.result, answer.rule_ids), ('denied', rules))
+                    self.assertEqual(answer.denying_rule_id.auth_mode, 'group')
+                    for rule in rules:
+                        self.assertIn('meet all of them', rule.setting_hint)
+                        self.assertEqual(rule.reminder, 'Several rules for this page')
+                    self.authenticate('wauth_pg_silver', 'wauth_pg_silver')
+                    self.assertIn('WAGENERIC', self._get('/wa-page').text)
+                    self.authenticate(None, None)
+                    self.assertLogin(self._get('/wa-page'), '/wa-page')
+                    self.assertEqual(self._get('/wa-page', headers={'Host': 'wa2.example.com'}).status_code, 303)
+                    rules.unlink()
+                    self.assertFalse(self.generic.visibility)
+        self.assertTrue(other)
+
+    def test_debug_403_has_no_traceback(self):
+        self._static(self.generic, deny_action='render_403')
+        res = self._get('/wa-page?debug=1')
+        self.assertEqual(res.status_code, 403)
+        self.assertNotIn('Traceback', res.text)

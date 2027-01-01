@@ -18,7 +18,7 @@ from .ir_http import _BYPASS_PREFIXES, match_rule, normalize_prefix, path_under_
 _PREFIX_FORBIDDEN_CHARS = ('?', '#')
 
 # 系統自己寫的欄位：更新時不必重新同步頁面、也不必清快取
-_TECHNICAL_FIELDS = {'synced_page_id', 'synced_page_state', 'upgrade_notice'}
+_TECHNICAL_FIELDS = {'synced_page_id', 'synced_page_state', 'upgrade_notice', 'upgrade_checked'}
 
 # 核心 /sitemap.xml 產生的快取附件
 _SITEMAP_URL_RE = re.compile(r'^/sitemap-\d+-[0-9a-f]{8}(-\d+)?\.xml$')
@@ -39,9 +39,10 @@ class WoowWebsiteAuthRule(models.Model):
         default=10,
         help='Dynamic pages: when several rules match, the longest URL prefix '
              'wins; this order only breaks ties between prefixes of the same '
-             'length (lower number = higher priority). Static pages: this '
-             'order applies when the same page has several rules. Drag to '
-             'reorder.',
+             'length (lower number = higher priority). Static pages: when the '
+             'same page has several rules, people must meet all of them; this '
+             'order only decides which rule is shown or redirects first. Drag '
+             'to reorder.',
     )
     name = fields.Char(
         string='Rule Name',
@@ -145,21 +146,34 @@ class WoowWebsiteAuthRule(models.Model):
         string='Page Visibility Warning',
         compute='_compute_visibility_conflict',
     )
-    upgrade_notice = fields.Selection(
-        [
-            ('starts', 'After the last upgrade this rule also applies to pages it did not reach before. '
-                       'Please check that this is what you want.'),
-            ('homepage', 'After the last upgrade this rule also applies to the homepage of a website. '
-                         'Please check that this is what you want.'),
-            ('paused', 'This rule had no effect before the last upgrade and would now restrict the homepage '
-                       'of a website, so it was archived. Check it, then activate it again if you need it.'),
-            ('other_sites', 'The page of this rule is shared by several websites and is still restricted on '
-                            'all of them. Save the rule again to restrict only the selected website.'),
-            ('review', 'This rule cannot take effect as it is set. Please correct its URL prefix, page or website.'),
-        ],
-        string='Upgrade Notice',
+    reminder = fields.Char(
+        string='Reminder',
+        compute='_compute_reminder',
+    )
+    # 升級留下的提醒：代碼用逗號分隔，文字見 _get_notice_texts；管理員看過就清掉
+    upgrade_notice = fields.Char(
+        string='Needs Review After Upgrade',
         readonly=True,
         copy=False,
+    )
+    upgrade_notice_text = fields.Text(
+        string='Upgrade Notice',
+        compute='_compute_upgrade_notice_text',
+    )
+    upgrade_checked = fields.Boolean(
+        string='Checked by the Upgrade',
+        readonly=True,
+        copy=False,
+    )
+    homepage_pending_ids = fields.Many2many(
+        'website',
+        'woow_website_auth_rule_homepage_rel',
+        'rule_id',
+        'website_id',
+        string='Homepage Not Covered Yet',
+        readonly=True,
+        copy=False,
+        help='On these websites the rule protects its own address, but not yet the same page opened as the homepage',
     )
 
     # ----------------------------------------------------------------
@@ -221,7 +235,7 @@ class WoowWebsiteAuthRule(models.Model):
             rule.website_scope = (
                 page.sudo().website_id or rule.website_id).name or _('All websites')
 
-    @api.depends('page_type', 'path_prefix', 'website_id', 'website_page_id')
+    @api.depends('active', 'page_type', 'path_prefix', 'website_id', 'website_page_id')
     def _compute_setting_hint(self):
         """不擋存檔、但管理員應該知道的事"""
         for rule in self:
@@ -237,15 +251,111 @@ class WoowWebsiteAuthRule(models.Model):
                            'upper/lower case. Matching is case-sensitive, so the rule will not apply to it.',
                            existing=existing))
         elif self.page_type == 'dynamic' and self.path_prefix and not self._prefix_has_target():
-            hints.append(_('No page or route was found under this prefix, so the rule has no effect right now.'))
+            hints.append(_('No page or route was found under this prefix, so there is nothing to protect right now.'))
+        if self._is_page_missing():
+            hints.append(_('The page of this rule was deleted, so the rule protects nothing. '
+                           'Choose another page or archive the rule.'))
+        for copy in self._get_uncovered_copies():
+            hints.append(_('The website "%(website)s" has its own version of this page at %(url)s. '
+                           'This rule does not cover it; create a rule for that page if needed.',
+                           website=copy.website_id.name, url=copy.url))
+        others = self._get_differing_page_rules()
+        if others:
+            hints.append(_('Other rules with different requirements also cover this page (%s). '
+                           'People must meet all of them.', ', '.join(others.mapped('name'))))
         page = self.website_page_id if self.page_type == 'static' else self.website_page_id.browse()
         count = self.env['website'].search_count([])
         if count > 1 and not self.website_id and not page.sudo().website_id:
             hints.append(_('No website is selected, so this rule applies to all %s websites.', count))
         return hints
 
+    @api.model
+    def _get_notice_texts(self):
+        """升級提醒代碼 → 說明"""
+        return {
+            'starts': _('After the last upgrade this rule also applies to pages it did not reach before. '
+                        'Please check that this is what you want.'),
+            'homepage': _('After the last upgrade this rule also applies to the homepage of a website. '
+                          'Please check that this is what you want.'),
+            'homepage_open': _('The page of this rule is also the homepage of a website. The rule still protects the '
+                               'address of the page, but the page can currently be seen by opening the homepage, '
+                               'as before the upgrade. Confirm to apply the rule to the homepage too.'),
+            'paused': _('This rule had no effect before the last upgrade and would now restrict the homepage '
+                        'of a website, so it was archived. Check it, then activate it again if you need it.'),
+            'other_sites': _('The page of this rule is shared by several websites and is still restricted on '
+                             'all of them. Save the rule again to restrict only the selected website.'),
+            'several': _('The page of this rule has several rules with different requirements. Since the last upgrade '
+                         'people must meet all of them. The existing page protection was not loosened. '
+                         'Please check that this is what you want.'),
+            'groups': _('This rule uses a group that was created by hand. Before the upgrade the members of that '
+                        'group were refused; now they can open the pages. Please check who is in the group.'),
+            'redirect': _('The custom URL of this rule points to another website. Visitors are sent to the same '
+                          'path on this website instead. Please correct the custom URL.'),
+            'prefix': _('No page address can match the URL prefix of this rule, so it protects nothing. '
+                        'Please correct the prefix.'),
+            'root': _('The URL prefix "/" only covers the homepage, not the whole website. '
+                      'Please use a static page rule for the homepage.'),
+            'page': _('This rule has no page, so it protects nothing. Choose a page or archive the rule.'),
+            'website': _('The page of this rule belongs to another website than the one selected. The rule only '
+                         'protects the page on the website of the page. Please correct the page or the website.'),
+        }
+
+    @api.depends('upgrade_notice')
+    @api.depends_context('lang')
+    def _compute_upgrade_notice_text(self):
+        texts = self._get_notice_texts()
+        for rule in self:
+            rule.upgrade_notice_text = '\n'.join(
+                texts[code] for code in (rule.upgrade_notice or '').split(',') if code in texts) or False
+
+    @api.depends('active', 'upgrade_notice', 'page_type', 'website_id', 'website_page_id')
+    @api.depends_context('lang')
+    def _compute_reminder(self):
+        """列表用：需要管理員處理的事，短句"""
+        for rule in self:
+            reminders = []
+            codes = (rule.upgrade_notice or '').split(',')
+            if 'paused' in codes and not rule.active:
+                reminders.append(_('Archived by the upgrade, please check'))
+            elif codes != ['']:
+                reminders.append(_('Please check after the upgrade'))
+            if rule._is_page_missing():
+                reminders.append(_('Page deleted'))
+            elif rule._get_uncovered_copies():
+                reminders.append(_('A website has its own version at another address'))
+            if rule._get_differing_page_rules():
+                reminders.append(_('Several rules for this page'))
+            rule.reminder = ', '.join(reminders) or False
+
+    def _is_page_missing(self):
+        """已存檔的靜態規則，頁面後來被刪掉"""
+        return self.page_type == 'static' and bool(self._origin) \
+            and not self.website_page_id and not self._origin.website_page_id
+
+    def _get_differing_page_rules(self):
+        """同一個網站的同一個頁面網址上，要求和本規則不同的其他靜態規則"""
+        url = self.website_page_id.sudo().url
+        if not self.active or self.page_type != 'static' or not url:
+            return self.browse()
+        return self.sudo().search([
+            ('active', '=', True), ('page_type', '=', 'static'), ('website_page_id.url', '=', url),
+            ('id', 'not in', self._origin.ids),
+        ]).filtered(lambda rule: rule._get_target_page_state() != self._get_target_page_state()
+                    and rule._get_rule_websites() & self._get_rule_websites())
+
+    def _get_uncovered_copies(self):
+        """規則選的是共用頁，網站卻另有改過網址的專屬版本，而且沒有規則涵蓋它"""
+        page = self.website_page_id.sudo()
+        if not self.active or self.page_type != 'static' or not page or page.website_id:
+            return page.browse()
+        return self._website_pages().search([
+            ('key', '=', page.key), ('url', '!=', page.url),
+            ('website_id', 'in', self._get_rule_websites().ids),
+        ]).filtered(lambda copy: not self.env['ir.http']._woow_find_rules(
+            copy.website_id, [copy.url], copy.url))
+
     @api.depends('active', 'page_type', 'path_prefix', 'website_id', 'website_page_id',
-                 'auth_mode', 'group_id', 'group_ids')
+                 'auth_mode', 'group_id', 'group_ids', 'homepage_pending_ids')
     def _compute_visibility_conflict(self):
         """規則和頁面屬性的「可見性」不一致時，說明以哪個為準、訪客會看到什麼"""
         for rule in self:
@@ -272,7 +382,7 @@ class WoowWebsiteAuthRule(models.Model):
     def _get_conflicting_pages(self):
         """本規則涵蓋、但頁面屬性另有不同設定的頁面（其他規則同步寫入的不算）"""
         self.ensure_one()
-        Page = self.env['website.page'].sudo()
+        Page = self._website_pages()
         conflicts = Page.browse()
         if not self.active or not (self.website_page_id if self.page_type == 'static' else self.path_prefix):
             return conflicts
@@ -293,9 +403,11 @@ class WoowWebsiteAuthRule(models.Model):
 
     def _conflicts_with_page(self, page):
         if not page.visibility:
-            # 動態規則保護公開頁是正常用法；靜態規則存檔後會同步，還是公開就是有人改過
-            # （或共用頁＋限定網站），頁面屬性看起來會和實際不同
-            return self.page_type == 'static' and bool(self._origin) and page.id not in (
+            # 動態規則保護公開頁、共用頁＋限定網站（不同步），都是正常用法；其他靜態規則
+            # 存檔後會同步，還是公開就是有人改過，頁面屬性看起來會和實際不同
+            if self.page_type != 'static' or self.homepage_pending_ids or (self.website_id and not page.website_id):
+                return False
+            return bool(self._origin) and page.id not in (
                 self.website_page_id - self._origin.website_page_id).ids
         if page.visibility == 'connected' or self.sudo().search_count([
                 ('synced_page_id', '=', page.id),
@@ -312,10 +424,10 @@ class WoowWebsiteAuthRule(models.Model):
         prefix = self.path_prefix
         IrHttp = self.env['ir.http']
         for website in self.website_id or self.env['website'].search([]):
-            urls = self.env['website.page'].sudo().search(website.website_domain()).mapped('url')
+            urls = self._website_pages().search(website.website_domain()).mapped('url')
             routes = (
                 route_static_prefix(route.rule)
-                for route in IrHttp.routing_map(key=website.id).iter_rules()
+                for route in IrHttp._woow_routing_map(website).iter_rules()
                 if route.endpoint.routing.get('website'))
             if any(path_under_prefix(path, prefix) for path in (*urls, *routes)) \
                     or IrHttp._woow_routing_rule_for(website, prefix) is not None:
@@ -329,14 +441,14 @@ class WoowWebsiteAuthRule(models.Model):
         if prefix == prefix.lower() == prefix.upper() or not prefix.startswith('/'):
             return False
         website = self.website_id or self.env['website'].search([], limit=1)
-        paths = self.env['website.page'].sudo().search([
+        paths = self._website_pages().search([
             ('url', '=ilike', escape_psql(prefix)),
             ('website_id', 'in', [False] + (self.website_id or self.env['website'].search([])).ids),
         ]).mapped('url')
         paths += [
             static for static in map(
                 route_static_prefix,
-                (route.rule for route in self.env['ir.http'].routing_map(key=website.id).iter_rules()))
+                (route.rule for route in self.env['ir.http']._woow_routing_map(website).iter_rules()))
             if static.lower() == prefix.lower()
         ]
         return bool(paths) and prefix not in paths and paths[0]
@@ -436,6 +548,17 @@ class WoowWebsiteAuthRule(models.Model):
                           rule=rule.name)
                     )
 
+    @api.constrains('redirect_url')
+    def _check_redirect_url_local(self):
+        """導向一律留在本站（request.redirect(local=True)），站外網址不會照填的送出"""
+        for rule in self:
+            if rule.redirect_url and self._is_external_url(rule.redirect_url):
+                raise ValidationError(
+                    _('The custom URL must be an address on this website, without the domain, '
+                      'e.g. /membership/upgrade. Redirecting to another website is not supported. '
+                      'Rule: %s', rule.name)
+                )
+
     @api.constrains('page_type', 'path_prefix')
     def _check_path_prefix(self):
         """動態頁面的 path_prefix 必須以 / 開頭
@@ -513,8 +636,20 @@ class WoowWebsiteAuthRule(models.Model):
             pass
         return normalize_prefix(self._strip_lang(prefix, website))
 
-    def _normalize_path_prefix_vals(self, vals):
-        """存檔前正規化 path_prefix"""
+    @api.model
+    def _is_external_url(self, url):
+        """有沒有寫網域或協定（www. 開頭也算，那是漏寫 https:// 的站外網址）"""
+        url = url.strip()
+        return bool(re.match(r'[a-z][a-z0-9+.-]*:|[/\\\\]{2}|www\.', url, re.IGNORECASE))
+
+    def _normalize_url_vals(self, vals):
+        """存檔前正規化 path_prefix 與 redirect_url"""
+        redirect_url = vals.get('redirect_url')
+        if redirect_url and isinstance(redirect_url, str):
+            redirect_url = redirect_url.strip()
+            if redirect_url and not redirect_url.startswith('/') and not self._is_external_url(redirect_url):
+                redirect_url = '/' + redirect_url
+            vals['redirect_url'] = redirect_url
         prefix = vals.get('path_prefix')
         if prefix and isinstance(prefix, str):
             website_id = vals['website_id'] if 'website_id' in vals else len(self) == 1 and self.website_id.id
@@ -525,7 +660,7 @@ class WoowWebsiteAuthRule(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         """建立規則後，同步靜態頁面並清除快取"""
-        vals_list = [self._normalize_path_prefix_vals(dict(vals)) for vals in vals_list]
+        vals_list = [dict(self._normalize_url_vals(dict(vals)), upgrade_checked=True) for vals in vals_list]
         records = super().create(vals_list)
         self._sync_website_pages(records.website_page_id)
         self._clear_rule_cache()
@@ -535,10 +670,10 @@ class WoowWebsiteAuthRule(models.Model):
         """更新規則時同步靜態頁面並清除快取；改綁、改類型、停用時原本的頁面也要處理"""
         if vals.keys() <= _TECHNICAL_FIELDS:
             return super().write(vals)
-        vals = self._normalize_path_prefix_vals(dict(vals))
+        vals = self._normalize_url_vals(dict(vals))
         pages = self.website_page_id | self.sudo().synced_page_id
         result = super().write(vals)
-        self._sync_website_pages(pages | self.website_page_id)
+        self._sync_website_pages(pages | self.website_page_id, saved=self)
         self._clear_rule_cache()
         return result
 
@@ -565,8 +700,27 @@ class WoowWebsiteAuthRule(models.Model):
             return 'restricted_group:%s' % (self.group_id.id or '')
         return 'connected'
 
+    def _is_met_by(self, state):
+        """能通過頁面保護狀態 state 的人，是否一定也通過本規則"""
+        self.ensure_one()
+        visibility, _sep, groups = state.partition(':')
+        if self.auth_mode != 'group':
+            return visibility in ('connected', 'restricted_group')
+        allowed = self.env['res.groups'].sudo().browse(int(group) for group in groups.split(',') if group)
+        return bool(allowed) and all(
+            self.group_id in group | group.trans_implied_ids for group in allowed)
+
+    def _get_strictest(self):
+        """頁面只能存一種保護：從第一條開始，只換成更嚴的（互不包含的群組維持原本的）"""
+        strictest = self[:1]
+        for rule in self[1:]:
+            state = rule._get_target_page_state()
+            if state != strictest._get_target_page_state() and strictest._is_met_by(state):
+                strictest = rule
+        return strictest
+
     @api.model
-    def _sync_website_pages(self, pages):
+    def _sync_website_pages(self, pages, saved=None):
         """將規則同步到 website.page 的 visibility 與 groups_id（第二道保護）
 
         同步方向：rule → website.page（單向）
@@ -577,17 +731,29 @@ class WoowWebsiteAuthRule(models.Model):
         只動「公開」或「目前狀態就是規則寫入的」頁面，手動設定的保護一律保留。
         規則限定網站、頁面卻是各網站共用時不同步，否則會連其他網站一起鎖住；
         這種情況由 ir.http 的閘門負責。
+
+        同一頁有多條規則時寫入最嚴的一種，不可比目前管理它的規則寬。升級前就同步到
+        共用頁的限定網站規則也算在內，直到管理員重新儲存那條規則（saved）為止。
         """
+        saved = saved if saved is not None else self.browse()
         Rule = self.sudo().with_context(active_test=False)
         for page in pages.sudo().exists():
             managers = Rule.search([('synced_page_id', '=', page.id)])
             state = self._get_page_state(page)
             managed = state in managers.mapped('synced_page_state')
-            rule = Rule.search([
+            rules = Rule.search([
                 ('active', '=', True),
                 ('page_type', '=', 'static'),
                 ('website_page_id', '=', page.id),
-            ] + ([] if page.website_id else [('website_id', '=', False)]), limit=1)
+            ])
+            rules = (rules & managers) | rules  # 目前管理這一頁的排最前面
+            if not page.website_id:
+                rules = rules.filtered(lambda rule: not rule.website_id or (
+                    rule in managers and rule not in saved and rule._get_target_page_state() == state))
+            # 還沒確認要套用到首頁：設了可見性會連首頁一起鎖住，先只靠閘門保護頁面網址
+            rule = rules.filtered(lambda rule: not any(
+                self._get_served_page(website, page.url) == page
+                for website in rule.homepage_pending_ids))._get_strictest()
             managers.write({'synced_page_id': False, 'synced_page_state': False})
             if state and not managed:
                 continue
@@ -608,17 +774,27 @@ class WoowWebsiteAuthRule(models.Model):
         return page_website or self.website_id or self.env['website'].sudo().search([])
 
     @api.model
+    def _website_pages(self):
+        """網站實際會顯示的頁面（規則列表的動作帶 active_test=False，這裡要排除封存的頁面）"""
+        return self.env['website.page'].sudo().with_context(active_test=True)
+
+    @api.model
     def _get_served_page(self, website, url):
         """網站在 url 實際顯示的頁面（網站專屬頁優先，和核心 _serve_page 相同）"""
-        return self.env['website.page'].sudo().search(
+        return self._website_pages().search(
             [('url', '=', url)] + website.website_domain(), order='website_id asc', limit=1)
 
     def _handover_to_page_visibility(self):
         """移除模組前：只靠閘門保護的頁面，改由頁面本身的 visibility 接手"""
-        for rule in self.sudo().search([('page_type', '=', 'static'), ('website_page_id', '!=', False)]):
-            for website in rule._get_rule_websites():
-                page = self._get_served_page(website, rule.website_page_id.url)
-                if not page or self._get_page_state(page):
+        for website in self.env['website'].sudo().search([]):
+            rules = self.sudo().browse(
+                rule['id'] for rule in self._get_active_rules(website.id)
+                if rule['page_url'] and not rule['homepage_pending'])
+            for url in set(rules.website_page_id.mapped('url')):
+                page = self._get_served_page(website, url)
+                rule = rules.filtered(lambda rule: rule.website_page_id.url == url)._get_strictest()
+                state = self._get_page_state(page)
+                if not page or state not in ('', 'connected') or rule._is_met_by(state):
                     continue
                 # 共用頁＋限定網站：帶 website_id 寫 view，核心會另建該網站專屬的頁面
                 limited = rule.website_id and not page.website_id
@@ -662,6 +838,7 @@ class WoowWebsiteAuthRule(models.Model):
                 'deny_action': rule.deny_action,
                 'redirect_url': rule.redirect_url or '',
                 'group_ids': groups.ids,
+                'homepage_pending': website_id in rule.homepage_pending_ids.ids,
             })
         return result
 
@@ -687,8 +864,11 @@ class WoowWebsiteAuthRule(models.Model):
         return action
 
     def action_dismiss_upgrade_notice(self):
-        """管理員看過升級提醒"""
+        """管理員看過升級提醒；保留中的首頁也開始套用"""
         self.write({'upgrade_notice': False})
+        pending = self.filtered('homepage_pending_ids')
+        if pending:
+            pending.write({'homepage_pending_ids': [(5,)]})
 
     # ================================================================
     # Onchange

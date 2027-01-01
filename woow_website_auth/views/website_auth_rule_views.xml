@@ -8,7 +8,7 @@
         <field name="name">woow.website.auth.rule.tree</field>
         <field name="model">woow.website.auth.rule</field>
         <field name="arch" type="xml">
-            <list decoration-warning="upgrade_notice or visibility_conflict">
+            <list decoration-warning="reminder or visibility_conflict" decoration-muted="not active and not reminder">
                 <header>
                     <button name="%(woow_website_auth_test_action)d" type="action"
                             string="Test a URL" display="always"/>
@@ -23,7 +23,7 @@
                 <field name="group_id" optional="show"/>
                 <field name="website_scope" optional="show"/>
                 <field name="visibility_conflict" optional="show"/>
-                <field name="upgrade_notice" optional="hide"/>
+                <field name="reminder"/>
                 <field name="active" widget="boolean_toggle"/>
             </list>
         </field>
@@ -41,10 +41,15 @@
                     <button name="action_open_test" type="object" string="Test a URL"
                             invisible="not id"/>
                 </header>
-                <div class="alert alert-warning mb-0" role="alert" invisible="not upgrade_notice">
-                    <field name="upgrade_notice" nolabel="1" readonly="1"/>
+                <field name="homepage_pending_ids" invisible="1"/>
+                <div class="alert alert-warning mb-0" role="alert" invisible="not upgrade_notice_text">
+                    <field name="upgrade_notice_text" nolabel="1"/>
                     <button name="action_dismiss_upgrade_notice" type="object"
-                            string="I have checked it" class="btn-link"/>
+                            string="I have checked it" class="btn-link" invisible="homepage_pending_ids"/>
+                    <button name="action_dismiss_upgrade_notice" type="object"
+                            string="Confirm: apply to the homepage too" class="btn-link"
+                            invisible="not homepage_pending_ids"
+                            confirm="People who do not meet this rule will no longer be able to open the homepage. Continue?"/>
                 </div>
                 <div class="alert alert-warning mb-0" role="alert" invisible="not visibility_warning">
                     <field name="visibility_warning" nolabel="1"/>
@@ -75,7 +80,7 @@
                                    invisible="page_type != 'dynamic'"
                                    required="page_type == 'dynamic'"/>
                             <field name="website_page_id"
-                                   context="{'woow_show_website': True}"
+                                   context="{'woow_show_website': True, 'active_test': True}"
                                    domain="website_id and [('website_id', 'in', [False, website_id])] or []"
                                    invisible="page_type != 'static'"
                                    required="page_type == 'static'"/>
@@ -93,7 +98,7 @@
                         </group>
                         <group string="Deny Action">
                             <field name="deny_action"/>
-                            <field name="redirect_url"
+                            <field name="redirect_url" placeholder="/membership/upgrade"
                                    invisible="deny_action != 'redirect_custom'"
                                    required="deny_action == 'redirect_custom'"/>
                         </group>
@@ -132,8 +137,10 @@
                 <filter string="Multiple Groups" name="multi_group"
                         domain="[('auth_mode', '=', 'multi_group')]"/>
                 <separator/>
+                <filter string="Active or Needs Review" name="current"
+                        domain="['|', ('active', '=', True), ('upgrade_notice', '!=', False)]"/>
                 <filter string="Needs Review After Upgrade" name="upgrade_notice"
-                        domain="[('upgrade_notice', '!=', False), ('active', 'in', [True, False])]"/>
+                        domain="[('upgrade_notice', '!=', False)]"/>
                 <filter string="Archived" name="inactive"
                         domain="[('active', '=', False)]"/>
                 <group expand="0" string="Group By">
@@ -155,6 +162,8 @@
         <field name="name">Auth Rules</field>
         <field name="res_model">woow.website.auth.rule</field>
         <field name="view_mode">list,form</field>
+        <!-- 預設也列出升級時停用、等管理員確認的規則 -->
+        <field name="context">{'active_test': False, 'search_default_current': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 Create your first access rule

@@ -79,3 +79,32 @@ class TestPageSync(PageRuleCase):
         self.assertFalse(self.other.visibility)
         served = self.Rule._get_served_page(other_site, '/wa-other')
         self.assertEqual((served.website_id, served.visibility), (other_site, 'connected'))
+
+    def test_several_rules_never_loosen_the_page(self):
+        """每次同步都寫最嚴的；互不包含的群組維持原本的"""
+        gold = self.env.ref('woow_website_auth.group_member_gold')
+        manual = self.env['res.groups'].create({'name': 'WA manual'})
+        login = self._static(self.generic, sequence=1)
+        silver = self._static(self.generic, sequence=2, auth_mode='group', group_id=self.silver.id)
+        self.assertEqual(self.generic.groups_id, self.silver)
+        login.name = 'touch'
+        self.assertEqual(self.generic.groups_id, self.silver)
+        best = self._static(self.generic, sequence=3, auth_mode='group', group_id=gold.id)
+        self.assertEqual(self.generic.groups_id, gold)
+        self._static(self.generic, sequence=0, auth_mode='group', group_id=manual.id).active = False
+        self.assertEqual(self.generic.groups_id, gold)
+        best.active = False
+        self.assertEqual(self.generic.groups_id, self.silver)
+        silver.auth_mode = 'signed_in'
+        self.assertEqual(self.generic.visibility, 'connected')
+
+    def test_uninstall_keeps_the_strictest_rule(self):
+        self._static(self.generic, sequence=1)
+        self._static(self.generic, sequence=2, website_id=self.website.id,
+                     auth_mode='group', group_id=self.silver.id)
+        other_site = self.env['website'].create({'name': 'WA2'})
+        uninstall_hook(self.env)
+        served = self.Rule._get_served_page(self.website, '/wa-page')
+        self.assertEqual((served.website_id, served.groups_id), (self.website, self.silver))
+        served = self.Rule._get_served_page(other_site, '/wa-page')
+        self.assertEqual((served.website_id.id, served.visibility), (False, 'connected'))

@@ -6,7 +6,8 @@
 
 - 動態規則：_frontend_pre_dispatch 階段，比對 URL prefix。
 - 靜態規則（18.0.1.4.0 起）：_serve_page 階段，比對「頁面網址＋網站」，
-  同網址的通用頁與網站專屬頁都算；website.page 的 visibility 仍同步，當第二道。
+  同網址的通用頁與網站專屬頁都算；同網址有多條規則時全部都要通過。
+  website.page 的 visibility 仍同步，當第二道。
 
 比對規則（18.0.1.3.1 起）：
 
@@ -34,8 +35,10 @@ from urllib.parse import quote, unquote, urlsplit
 import werkzeug
 import werkzeug.exceptions
 import werkzeug.routing
+from werkzeug.urls import url_parse
 
 from odoo import models
+from odoo.addons.base.models.ir_http import IrHttp as BaseIrHttp
 from odoo.http import request
 
 _logger = logging.getLogger(__name__)
@@ -87,6 +90,14 @@ def normalize_path(path):
         return '/'
     path = _MULTI_SLASH_RE.sub('/', path)
     return path.rstrip('/') or '/'
+
+
+def local_redirect_url(url):
+    """自訂導向網址實際會送出的樣子，和 ``request.redirect(local=True)`` 相同
+
+    只留站內路徑：相對網址補 ``/``，網域去掉。
+    """
+    return '/' + url_parse(url or '/').replace(scheme='', netloc='').to_url().lstrip('/\\')
 
 
 def path_under_prefix(path, prefix):
@@ -176,14 +187,14 @@ def applicable_rules(rules, paths):
     return result
 
 
-def page_rule(rules, url):
-    """找出涵蓋 website.page 網址的靜態規則（rules 已依 sequence, id 排序，取第一條）
+def page_rules(rules, url):
+    """找出涵蓋 website.page 網址的所有靜態規則；呼叫端必須要求使用者**全部通過**
 
     :param rules: list of dict（來自 _get_active_rules，已限定網站）
     :param url: str，website.page.url（和核心一樣做完全相等比對）
-    :return: dict 或 None
+    :return: list of dict（依 sequence, id 排序）
     """
-    return next((rule for rule in rules if url and rule.get('page_url') == url), None)
+    return [rule for rule in rules if url and rule.get('page_url') == url]
 
 
 class IrHttp(models.AbstractModel):
@@ -219,30 +230,36 @@ class IrHttp(models.AbstractModel):
         if getattr(request, _DENIED_ATTR, False):
             raise werkzeug.exceptions.Forbidden()
         path = request.httprequest.path
-        cls._woow_gate(path, candidate_paths(path), page_url=path)
+        routing_rule = getattr(request, _ROUTING_RULE_ATTR, None)
+        cls._woow_gate(path, candidate_paths(path), page_url=path,
+                       as_homepage=getattr(routing_rule, 'rule', None) == '/')
         return super()._serve_page()
 
     @classmethod
-    def _woow_gate(cls, path, paths, page_url=None):
+    def _woow_gate(cls, path, paths, page_url=None, as_homepage=False):
         """套用規則：任一條不通過就依該規則的 deny_action 中止請求"""
-        for rule in cls._woow_find_rules(request.website, paths, page_url):
+        for rule in cls._woow_find_rules(request.website, paths, page_url, as_homepage):
             if not cls._check_auth(rule):
                 cls._deny_access(rule, path)
 
     @classmethod
-    def _woow_find_rules(cls, website, paths, page_url=None):
+    def _woow_find_rules(cls, website, paths, page_url=None, as_homepage=False):
         """找出 website 要套用的規則（list of dict，請求路徑的規則在前）
 
         :param paths: 候選路徑；第一條是請求路徑，落在不攔截路徑下時不比對動態規則
         :param page_url: 會以這個網址查 website.page 時才給，用來比對靜態規則
+        :param as_homepage: 頁面是從網站首頁（/）進來的；管理員還沒確認要套用到
+            首頁的規則（homepage_pending）不算
         """
         rules = website.env['woow.website.auth.rule']._get_active_rules(website.id)
         found = [] if paths[0].startswith(_BYPASS_PREFIXES) else applicable_rules(rules, paths)
-        static = page_rule(rules, page_url)
-        return found + [static] if static else found
+        found = found + page_rules(rules, page_url)
+        if as_homepage:
+            found = [rule for rule in found if not rule.get('homepage_pending')]
+        return found
 
     @classmethod
-    def _woow_check_url(cls, website, user, path):
+    def _woow_check_url(cls, website, user, path, as_homepage=False):
         """唯讀：user 在 website 開 path 時會套用哪些規則、被哪一條擋下
 
         和真正的請求走同樣的順序：先查路由，沒有路由才是 website.page；
@@ -257,19 +274,45 @@ class IrHttp(models.AbstractModel):
             return [], None  # 非網頁路由（後台、API）不經過閘門
         is_page = routing_rule is None or home == '/'
         rules = cls._woow_find_rules(
-            website, candidate_paths(path, routing_rule), path if is_page else None)
+            website, candidate_paths(path, routing_rule), path if is_page else None,
+            as_homepage=is_page and (as_homepage or home == '/'))
         if home and home != '/':
             ids = {rule.get('id') for rule in rules}
-            rules = rules + [rule for rule in cls._woow_check_url(website, user, home)[0]
+            rules = rules + [rule for rule in cls._woow_check_url(website, user, home, as_homepage=True)[0]
                              if rule.get('id') not in ids]
         denying = next((rule for rule in rules if not cls._woow_rule_allows(rule, user)), None)
         return rules, denying
 
     @classmethod
+    def _woow_routing_map(cls, website):
+        """website 的路由表（含該網站的 308／404 改寫）
+
+        核心用參數 key 存快取，內容卻依 request.website_routing 產生；查別的網站時
+        要先換成那個網站，不然會把不對的路由表存進它的快取。沒有 request 時核心
+        不套用改寫，所以只放在目前的交易裡，不寫進共用快取。
+        """
+        IrHttp = website.env['ir.http']
+        if not request:
+            cache = website.env.cr.cache
+            if _ROUTING_RULE_ATTR not in cache:
+                cache[_ROUTING_RULE_ATTR] = BaseIrHttp.routing_map.__cache__.method(IrHttp)
+            return cache[_ROUTING_RULE_ATTR]
+        missing = object()
+        current = getattr(request, 'website_routing', missing)
+        request.website_routing = website.id
+        try:
+            return IrHttp.routing_map(key=website.id)
+        finally:
+            if current is missing:
+                del request.website_routing
+            else:
+                request.website_routing = current
+
+    @classmethod
     def _woow_routing_rule_for(cls, website, path, follow=True):
         """查出 path 會命中的 werkzeug Rule（只讀路由表，無副作用；查不到回 None）"""
         try:
-            adapter = website.env['ir.http'].routing_map(key=website.id).bind('')
+            adapter = cls._woow_routing_map(website).bind('')
             rule, _args = adapter.match(path_info=path, method='GET', return_rule=True)
             return rule
         except werkzeug.routing.RequestRedirect as redirect:
@@ -334,6 +377,14 @@ class IrHttp(models.AbstractModel):
         raise werkzeug.exceptions.Forbidden()
 
     @classmethod
+    def _get_exception_code_values(cls, exception):
+        """規則回的 403 不是程式錯誤，debug 模式也不顯示 traceback"""
+        code, values = super()._get_exception_code_values(exception)
+        if getattr(request, _DENIED_ATTR, False) and isinstance(exception, werkzeug.exceptions.Forbidden):
+            values['traceback'] = ''
+        return code, values
+
+    @classmethod
     def _woow_return_url(cls, path):
         """登入後要回到的站內網址：一定以單一 / 開頭；GET 才帶查詢字串"""
         url = '/' + quote(path.lstrip('/\\'))
@@ -355,7 +406,7 @@ class IrHttp(models.AbstractModel):
             return '/web/login?redirect=%s' % quote(return_url)
 
         if deny_action == 'redirect_custom':
-            redirect_url = rule.get('redirect_url') or '/'
+            redirect_url = local_redirect_url(rule.get('redirect_url'))
             if cls._woow_redirect_loops(website, redirect_url, user):
                 # 防止迴圈：導向目標本身也會被（同一條或另一條）規則拒絕 → 直接 403
                 _logger.warning(
@@ -381,9 +432,6 @@ class IrHttp(models.AbstractModel):
         只看導向目標的路徑部分（去掉 scheme／host／query／fragment／語言前綴），
         並和一般請求一樣納入目標 endpoint 的所有路由別名。
         """
-        target = urlsplit(redirect_url or '/').path or '/'
-        if not target.startswith('/'):
-            # 相對路徑：無法可靠判斷，交給 request.redirect(local=True) 處理
-            return False
+        target = urlsplit(local_redirect_url(redirect_url)).path
         target = website.env['woow.website.auth.rule']._strip_lang(unquote(target), website)
         return cls._woow_check_url(website, user, target)[1] is not None

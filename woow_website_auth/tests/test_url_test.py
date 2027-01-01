@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """「測試網址」：結果要和真正開網址一致；網站欄位的提示與檢查"""
 
+import json
 from urllib.parse import urlsplit
 
 from odoo.exceptions import AccessError, ValidationError
@@ -112,6 +113,31 @@ class TestUrlTest(PageRuleCase):
             rule.active = False
             self.assertFalse(rule.visibility_warning)
 
+    def test_no_conflict_for_website_limited_rule_on_shared_page(self):
+        rule = self._static(self.generic, website_id=self.website.id)
+        rule.invalidate_recordset()
+        self.assertFalse(self.generic.visibility)
+        self.assertFalse(rule.visibility_conflict)
+        self.assertLogin(self._get('/wa-page'), '/wa-page')
+
+    def test_page_deleted_or_moved_is_hinted(self):
+        page = self._page('/wa-gone', 'WAGONE')
+        rule = self._static(page, website_id=self.website.id)
+        self.assertFalse(rule.reminder or rule.setting_hint)
+        own = self._page('/wa-moved', 'WAMOVED', website=self.website, key=page.key)
+        rule.invalidate_recordset()
+        self.assertIn('/wa-moved', rule.setting_hint)
+        self.assertTrue(rule.reminder)
+        cover = self._static(own)
+        rule.invalidate_recordset()
+        self.assertFalse(rule.reminder)
+        cover.unlink()
+        own.unlink()
+        page.unlink()
+        rule.invalidate_recordset()
+        self.assertEqual(rule.reminder, 'Page deleted')
+        self.assertIn('protects nothing', rule.setting_hint)
+
     def test_no_conflict_for_ordinary_use(self):
         """動態規則保護公開頁、另一條規則同步寫入的狀態，都不算衝突"""
         dynamic = self._dyn('/wa-page')
@@ -142,6 +168,102 @@ class TestUrlTest(PageRuleCase):
                 self.assertTrue(answer.never_checked)
                 self.assertTrue(answer.reason)
         self.assertFalse(self._test('/wa-page').never_checked)
+
+    def test_files_and_attachments_are_never_protected(self):
+        """就算在受保護的網址底下，附件與模組檔案也不經過規則：和真正的請求對照"""
+        self._dyn('/wa-page')
+        self._dyn('/web_editor')
+        self.env['ir.attachment'].create({'name': 'wa.pdf', 'url': '/wa-page/wa.pdf', 'raw': b'x'})
+        for url in ('/wa-page/wa.pdf', '/web_editor/static/src/js/editor/snippets.options.js'):
+            with self.subTest(url=url):
+                answer = self._test(url)
+                self.assertEqual((answer.result, answer.never_checked), ('allow', True))
+                self.assertFalse(answer.rule_ids or answer.denying_rule_id)
+                self.assertEqual(self._get(url).status_code, 200)
+        # 沒有內容的附件不會送出，規則照樣適用
+        self.env['ir.attachment'].create({'name': 'wa.txt', 'url': '/wa-page/wa.txt', 'type': 'binary'})
+        self.assertEqual(self._test('/wa-page/wa.txt').result, 'login')
+        self.assertLogin(self._get('/wa-page/wa.txt'), '/wa-page/wa.txt')
+
+    def test_address_that_always_needs_login(self):
+        for rule in (None, self._dyn('/my', deny_action='redirect_custom', redirect_url='/website/info')):
+            self.Rule.search([]).write({'active': False})
+            if rule:
+                rule.active = True
+            with self.subTest(rule=bool(rule)):
+                answer = self._test('/my')
+                self.assertEqual(answer.result, 'login')
+                self.assertFalse(answer.denying_rule_id)
+                self.assertIn('always requires signing in', answer.reason)
+                self.assertRedirect(self._get('/my'), '/web/login')
+        self.assertEqual(self._test('/my', self.portal).result, 'allow')
+
+    def test_custom_redirect_as_really_sent(self):
+        rule = self._dyn('/wa-page', deny_action='redirect_custom', redirect_url='wa-next')
+        self.assertEqual(rule.redirect_url, '/wa-next')
+        for url in ('https://example.com/join', '//example.com/join', 'www.example.com', '/\\example.com'):
+            with self.subTest(url=url), self.assertRaises(ValidationError):
+                rule.redirect_url = url
+        # 既有資料：沒有經過存檔檢查
+        for stored, status, target in [
+            ('wa-next', 303, '/wa-next'), ('https://example.com/join?x=1', 303, '/join?x=1'),
+            ('wa-page', 403, False), ('https://example.com/wa-page', 403, False),
+        ]:
+            with self.subTest(stored=stored):
+                self.env.flush_all()
+                self.env.cr.execute('UPDATE woow_website_auth_rule SET redirect_url = %s WHERE id = %s', [
+                    stored, rule.id])
+                self.env.invalidate_all()
+                self.env.registry.clear_cache()
+                answer, real = self._test('/wa-page'), self._get('/wa-page')
+                self.assertEqual(real.status_code, status)
+                self.assertEqual(answer.redirect_url, target)
+                if target:
+                    location = urlsplit(real.headers['Location'])
+                    self.assertEqual(location._replace(scheme='', netloc='').geturl(), target)
+
+    def test_looking_at_another_website_keeps_its_routes(self):
+        """後台查別的網站時，那個網站的 308／404 網址改寫不可失效"""
+        other = self.env['website'].create({'name': 'WA2', 'domain': 'http://wa2.example.com'})
+        self.env['website.rewrite'].create([
+            {'name': 'wa 308', 'redirect_type': '308', 'url_from': '/website/info', 'url_to': '/wa-info',
+             'website_id': other.id},
+            {'name': 'wa 404', 'redirect_type': '404', 'url_from': '/website/search', 'website_id': other.id}])
+        rule = self._dyn('/wa-info', website_id=other.id, active=False)
+
+        def call(model, method, args):
+            res = self.url_open('/web/dataset/call_kw', headers={'Content-Type': 'application/json'}, data=json.dumps({
+                'jsonrpc': '2.0', 'method': 'call',
+                'params': {'model': model, 'method': method, 'args': args, 'kwargs': {}}})).json()
+            self.assertNotIn('error', res)
+            return res['result']
+
+        def look_hint():
+            return call('woow.website.auth.rule', 'read', [rule.ids, ['setting_hint']])[0]['setting_hint']
+
+        def look_test():
+            ident = call('woow.website.auth.test', 'create', [{'url': '/wa-info', 'website_id': other.id}])
+            call('woow.website.auth.test', 'action_test', [[ident]])
+            return call('woow.website.auth.test', 'read', [[ident], ['result']])[0]['result']
+
+        def look_without_request():
+            self.env.invalidate_all()
+            return bool(rule.setting_hint)
+
+        # 沒有 request 時核心不套用改寫，所以找不到 /wa-info
+        for look, expected in [(look_hint, False), (look_test, 'allow'), (look_without_request, True)]:
+            with self.subTest(look=look.__name__):
+                self.env.registry.clear_cache('routing')
+                self.authenticate('wauth_pg_designer', 'wauth_pg_designer')
+                answer = look()
+                self.assertEqual(self._get('/website/info').status_code, 200)
+                self.authenticate(None, None)
+                host = {'Host': 'wa2.example.com'}
+                res = self._get('/website/info', headers=host)
+                self.assertEqual((res.status_code, urlsplit(res.headers.get('Location', '')).path), (308, '/wa-info'))
+                self.assertEqual(self._get('/wa-info', headers=host).status_code, 200)
+                self.assertEqual(self._get('/website/search', headers=host).status_code, 404)
+                self.assertEqual(answer, expected)
 
     def test_notes(self):
         self._dyn('/WA-Page')

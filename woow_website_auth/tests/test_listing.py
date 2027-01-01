@@ -22,7 +22,7 @@ class TestListing(PageRuleCase):
             data=json.dumps({'jsonrpc': '2.0', 'method': 'call', 'params': {
                 'search_type': search_type, 'term': term,
                 'options': dict(dict.fromkeys((
-                    'displayDescription', 'displayDetail', 'displayExtraLink', 'displayImage'), True), **options)}}))
+                    'displayDescription', 'displayDetail', 'displayExtraDetail', 'displayExtraLink', 'displayImage'), True), **options)}}))
         return res.json()['result']
 
     def _make_rules(self):
@@ -84,7 +84,8 @@ class TestListing(PageRuleCase):
         """靜態規則會同步頁面的可見性：有權限的人看到的，和沒有規則、只設可見性時一樣
 
         Odoo 各版對「有設可見性的頁面」要不要列進搜尋並不一致，所以用同設定的對照頁比，
-        規則不可以比 Odoo 多濾掉；沒權限的人一律看不到。
+        規則不可以比 Odoo 多濾掉；沒權限的人一律看不到。例如新版核心的 view_rule_visibility_portal
+        不讓 portal 使用者在搜尋看到限定群組的頁面，即使他在群組裡、直接開得了。
         """
         native = self._page('/wa-native-url', 'WANATIVEWORD')
         for mode, state in [
@@ -95,11 +96,44 @@ class TestListing(PageRuleCase):
             rule = self._static(self.secret, auth_mode=mode, group_id=mode == 'group' and self.silver.id)
             self.assertEqual(self.secret.visibility, native.visibility)
             with self.subTest(mode=mode):
-                self.assertEqual(self._count_as('wauth_pg_silver'), self._count_as('wauth_pg_silver', 'WANATIVEWORD'))
+                for login in ('wauth_pg_silver', 'wauth_pg_designer'):
+                    self.assertEqual(self._count_as(login), self._count_as(login, 'WANATIVEWORD'), login)
+                self.authenticate('wauth_pg_silver', 'wauth_pg_silver')
                 self.assertIn('WAHIDDENWORD', self._get('/wa-hidden-url').text)
-                self.assertEqual(self._count_as('wauth_pg_designer'), 1)
                 if mode == 'group':
                     self.assertEqual(self._count_as('wauth_pg_portal'), 0)
                 self.authenticate(None, None)
                 self.assertEqual(self._autocomplete('WAHIDDENWORD')['results_count'], 0)
             rule.unlink()
+
+    def test_hidden_when_any_static_rule_refuses(self):
+        self._static(self.secret, sequence=1)
+        self._static(self.secret, sequence=2, auth_mode='group', group_id=self.silver.id)
+        self.secret.write({'visibility': '', 'groups_id': [(5,)]})
+        self.assertEqual(self._count_as('wauth_pg_portal'), 0)
+        self.assertNotIn('/wa-hidden-url', self._get('/pages?search=WAHIDDEN').text)
+        self.assertNotIn('/wa-hidden-url', self._get('/sitemap.xml').text)
+        self.assertEqual(self._count_as('wauth_pg_silver'), 1)
+
+    def test_other_models_do_not_leak_count_or_suggestion(self):
+        """文章等非頁面的結果：筆數、建議字都只算看得到的"""
+        if 'blog.post' not in self.env:
+            self.skipTest('website_blog is not installed')
+        hidden, shown = self.env['blog.blog'].create([{'name': 'WA hidden'}, {'name': 'WA shown'}])
+        self.env['blog.post'].create([
+            {'name': 'Zyxsecretword %s' % i, 'blog_id': hidden.id, 'is_published': True} for i in range(7)])
+        rule = self._dyn('/blog/%s' % self.env['ir.http']._slug(hidden))
+        for search_type in ('all', 'blog_posts_only'):
+            with self.subTest(search_type=search_type):
+                self.assertEqual(self._autocomplete('Zyxsecretword', search_type)['results_count'], 0)
+                self.assertNotIn('zyxsecretword', str(self._autocomplete('Zyxsecretwerd', search_type)).lower())
+        # 前幾筆都看不到時，要往後補滿，筆數也要對
+        self.env['blog.post'].create([
+            {'name': 'Zyxsecretword x%s' % i, 'blog_id': shown.id, 'is_published': True} for i in range(6)])
+        found = self._autocomplete('Zyxsecretword', 'blog_posts_only')
+        self.assertEqual((found['results_count'], len(found['results'])), (6, 5))
+        self.authenticate('wauth_pg_portal', 'wauth_pg_portal')
+        self.assertEqual(self._autocomplete('Zyxsecretword', 'blog_posts_only')['results_count'], 13)
+        self.authenticate(None, None)
+        rule.active = False
+        self.assertEqual(self._autocomplete('Zyxsecretword', 'blog_posts_only')['results_count'], 13)
