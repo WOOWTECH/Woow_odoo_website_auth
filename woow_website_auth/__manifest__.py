@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'Woow Website Auth',
-    'version': '18.0.1.3.2',
+    'version': '18.0.1.4.0',
     'category': 'Website',
     'summary': 'Centralized access control for website pages',
     'description': """
@@ -19,6 +19,7 @@
         'views/access_denied.xml',
         'views/menu.xml',
     ],
+    'uninstall_hook': 'uninstall_hook',
     'installable': True,
     'application': False,
     'auto_install': False,

@@ -62,3 +62,36 @@ class TestPathPrefixValidation(TransactionCase):
         rule = self._create('/event')
         with self.assertRaises(ValidationError):
             rule.write({'path_prefix': '/'})
+
+    def test_pasted_address_is_cleaned(self):
+        """從網址列複製：去網域、語言前綴、%XX 編碼與尾端斜線"""
+        website = self.env['website'].search([], limit=1)
+        code = website.default_lang_id.url_code
+        for pasted, expected in [
+            ('https://www.example.com/event/', '/event'),
+            ('HTTPS://www.example.com/%s/event' % code, '/event'),
+            ('/%s/event/vip' % code, '/event/vip'),
+            ('/%s/event' % website.default_lang_id.code, '/event'),
+            ('/%E9%97%9C%E6%96%BC', '/關於'),
+            ('/wa%2Dpage', '/wa-page'),
+            ('/%sx/event' % code, '/%sx/event' % code),  # 只是開頭像語言代碼
+        ]:
+            with self.subTest(pasted=pasted):
+                rule = self._create('/tmp')
+                rule.path_prefix = pasted
+                self.assertEqual(rule.path_prefix, expected)
+                self.assertEqual(self._create(pasted).path_prefix, expected)
+
+    def test_pasted_address_still_invalid(self):
+        code = self.env['website'].search([], limit=1).default_lang_id.url_code
+        for pasted in ('https://www.example.com', 'https://www.example.com/event?x=1', '/%s' % code,
+                       '/%s/web/login' % code, '/a%20b', '/a%3Fb'):
+            with self.subTest(pasted=pasted), self.assertRaises(ValidationError):
+                self._create(pasted)
+
+    def test_case_difference_is_only_a_hint(self):
+        rule = self._create('/Website/Info')
+        self.assertIn('/website/info', rule.setting_hint)
+        rule.path_prefix = '/website/info'
+        self.assertFalse(rule.setting_hint)
+        self.assertFalse(self._create('/Nothing-Here')._get_case_mismatch())

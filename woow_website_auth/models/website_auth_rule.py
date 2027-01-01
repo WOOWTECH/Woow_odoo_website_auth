@@ -5,14 +5,23 @@
 包含規則的 CRUD、靜態頁面同步邏輯、以及 ormcache 快取機制。
 """
 
+import re
+from urllib.parse import unquote, urlsplit
+
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
-from odoo.tools import ormcache
+from odoo.tools import escape_psql, ormcache
 
-from .ir_http import _BYPASS_PREFIXES, normalize_prefix
+from .ir_http import _BYPASS_PREFIXES, normalize_prefix, route_static_prefix
 
 # path_prefix 不允許出現的字元：query／fragment 分隔字元
 _PREFIX_FORBIDDEN_CHARS = ('?', '#')
+
+# 系統自己寫的欄位：更新時不必重新同步頁面、也不必清快取
+_TECHNICAL_FIELDS = {'synced_page_id', 'synced_page_state', 'upgrade_notice'}
+
+# 核心 /sitemap.xml 產生的快取附件
+_SITEMAP_URL_RE = re.compile(r'^/sitemap-\d+-[0-9a-f]{8}(-\d+)?\.xml$')
 
 
 class WoowWebsiteAuthRule(models.Model):
@@ -70,8 +79,9 @@ class WoowWebsiteAuthRule(models.Model):
              'When several rules match the same path, the longest prefix wins; '
              'the sequence only breaks ties. All rules picked for the request '
              'path and its aliases must be passed.\n'
-             'A trailing / is removed on save; the prefix cannot be / and '
-             'cannot contain ?, # or whitespace.',
+             'A full address copied from the browser can be pasted: the domain, '
+             'the language prefix and a trailing / are removed on save. The '
+             'prefix cannot be / and cannot contain ?, # or whitespace.',
     )
     website_page_id = fields.Many2one(
         'website.page',
@@ -115,6 +125,45 @@ class WoowWebsiteAuthRule(models.Model):
         compute='_compute_display_path',
     )
 
+    setting_hint = fields.Text(
+        string='Setting Hint',
+        compute='_compute_setting_hint',
+    )
+    upgrade_notice = fields.Selection(
+        [
+            ('starts', 'After the last upgrade this rule also applies to pages it did not reach before. '
+                       'Please check that this is what you want.'),
+            ('homepage', 'After the last upgrade this rule also applies to the homepage of a website. '
+                         'Please check that this is what you want.'),
+            ('paused', 'This rule had no effect before the last upgrade and would now restrict the homepage '
+                       'of a website, so it was archived. Check it, then activate it again if you need it.'),
+            ('other_sites', 'The page of this rule is shared by several websites and is still restricted on '
+                            'all of them. Save the rule again to restrict only the selected website.'),
+            ('review', 'This rule cannot take effect as it is set. Please correct its URL prefix, page or website.'),
+        ],
+        string='Upgrade Notice',
+        readonly=True,
+        copy=False,
+    )
+
+    # ----------------------------------------------------------------
+    # 頁面同步紀錄：只有「目前狀態＝本規則寫入的狀態」才視為由規則管理，
+    # 別人在頁面屬性手動設定的保護不會被覆寫或解開
+    # ----------------------------------------------------------------
+    synced_page_id = fields.Many2one(
+        'website.page',
+        string='Synchronized Page',
+        readonly=True,
+        copy=False,
+        index='btree_not_null',
+        ondelete='set null',
+    )
+    synced_page_state = fields.Char(
+        string='Synchronized Page State',
+        readonly=True,
+        copy=False,
+    )
+
     # ----------------------------------------------------------------
     # 拒絕行為
     # ----------------------------------------------------------------
@@ -147,6 +196,42 @@ class WoowWebsiteAuthRule(models.Model):
                 rule.display_path = rule.website_page_id.url or rule.website_page_id.name
             else:
                 rule.display_path = ''
+
+    @api.depends('page_type', 'path_prefix', 'website_id')
+    def _compute_setting_hint(self):
+        """不擋存檔、但管理員應該知道的事"""
+        for rule in self:
+            rule.setting_hint = '\n'.join(rule._get_setting_hints()) or False
+
+    def _get_setting_hints(self):
+        """:return: list of str"""
+        self.ensure_one()
+        hints = []
+        existing = self.page_type == 'dynamic' and self._get_case_mismatch()
+        if existing:
+            hints.append(_('The website uses "%(existing)s", which differs from this prefix only in '
+                           'upper/lower case. Matching is case-sensitive, so the rule will not apply to it.',
+                           existing=existing))
+        return hints
+
+    def _get_case_mismatch(self):
+        """前綴和現有頁面／路由只差大小寫時，回傳現有的寫法；否則 False"""
+        self.ensure_one()
+        prefix = self.path_prefix or ''
+        if prefix == prefix.lower() == prefix.upper() or not prefix.startswith('/'):
+            return False
+        website = self.website_id or self.env['website'].search([], limit=1)
+        paths = self.env['website.page'].sudo().search([
+            ('url', '=ilike', escape_psql(prefix)),
+            ('website_id', 'in', [False] + (self.website_id or self.env['website'].search([])).ids),
+        ]).mapped('url')
+        paths += [
+            static for static in map(
+                route_static_prefix,
+                (route.rule for route in self.env['ir.http'].routing_map(key=website.id).iter_rules()))
+            if static.lower() == prefix.lower()
+        ]
+        return bool(paths) and prefix not in paths and paths[0]
 
     # ================================================================
     # Constraints
@@ -281,11 +366,37 @@ class WoowWebsiteAuthRule(models.Model):
     # ================================================================
 
     @api.model
+    def _strip_lang(self, path, website=None):
+        """去掉語言前綴（/en/shop → /shop）：比對規則時核心已經把語言從路徑拿掉"""
+        languages = (website or self.env['website'].search([])).sudo().language_ids
+        first, _sep, rest = path[1:].partition('/')
+        if path.startswith('/') and first in languages.mapped('url_code') + languages.mapped('code'):
+            return '/' + rest
+        return path
+
+    @api.model
+    def _clean_path_prefix(self, prefix, website=None):
+        """把管理員貼上的網址整理成比對用的前綴：去網域、解碼 %XX、去語言前綴、去尾端斜線
+
+        整理後仍不合法（?、#、空白、只剩 /）時交給 constraint 拒絕。
+        """
+        prefix = (prefix or '').strip()
+        if re.match(r'https?://', prefix, re.IGNORECASE):
+            url = urlsplit(prefix)
+            prefix = (url.path or '/') + (url.query and '?' + url.query) + (url.fragment and '#' + url.fragment)
+        try:
+            prefix = unquote(prefix, errors='strict')
+        except UnicodeDecodeError:
+            pass
+        return normalize_prefix(self._strip_lang(prefix, website))
+
     def _normalize_path_prefix_vals(self, vals):
-        """存檔前正規化 path_prefix：去頭尾空白與尾端斜線（只剩 / 時保留，交給 constraint 拒絕）"""
+        """存檔前正規化 path_prefix"""
         prefix = vals.get('path_prefix')
         if prefix and isinstance(prefix, str):
-            vals['path_prefix'] = normalize_prefix(prefix)
+            website_id = vals['website_id'] if 'website_id' in vals else len(self) == 1 and self.website_id.id
+            vals['path_prefix'] = self._clean_path_prefix(
+                prefix, website_id and self.env['website'].browse(website_id))
         return vals
 
     @api.model_create_multi
@@ -293,107 +404,104 @@ class WoowWebsiteAuthRule(models.Model):
         """建立規則後，同步靜態頁面並清除快取"""
         vals_list = [self._normalize_path_prefix_vals(dict(vals)) for vals in vals_list]
         records = super().create(vals_list)
-        records._sync_website_pages()
+        self._sync_website_pages(records.website_page_id)
         self._clear_rule_cache()
         return records
 
     def write(self, vals):
-        """更新規則時處理靜態頁面同步與快取清除
-
-        特別處理：當 active 從 True 變為 False 時，還原靜態頁面為公開。
-        """
+        """更新規則時同步靜態頁面並清除快取；改綁、改類型、停用時原本的頁面也要處理"""
+        if vals.keys() <= _TECHNICAL_FIELDS:
+            return super().write(vals)
         vals = self._normalize_path_prefix_vals(dict(vals))
-        # 檢查是否有規則從啟用變為停用
-        deactivating_static_rules = self.env['woow.website.auth.rule']
-        if 'active' in vals and not vals['active']:
-            deactivating_static_rules = self.filtered(
-                lambda r: r.active and r.page_type == 'static' and r.website_page_id
-            )
-
+        pages = self.website_page_id | self.sudo().synced_page_id
         result = super().write(vals)
-
-        # 停用的靜態規則：還原頁面為公開
-        if deactivating_static_rules:
-            deactivating_static_rules._reset_website_pages()
-
-        # 仍然啟用的規則：正常同步
-        active_rules = self.filtered(lambda r: r.active)
-        if active_rules:
-            active_rules._sync_website_pages()
-
+        self._sync_website_pages(pages | self.website_page_id)
         self._clear_rule_cache()
         return result
 
     def unlink(self):
-        """刪除規則前，還原靜態頁面為公開，並清除快取"""
-        static_rules = self.filtered(
-            lambda r: r.page_type == 'static' and r.website_page_id
-        )
-        if static_rules:
-            static_rules._reset_website_pages()
-        # 在 super().unlink() 刪除記錄前先取得 model 參照以清除快取
-        RuleModel = self.env['woow.website.auth.rule']
-        result = super().unlink()
-        RuleModel._clear_rule_cache()
-        return result
+        """刪除規則前先停用，讓頁面依剩下的規則重新同步"""
+        self.write({'active': False})
+        return super().unlink()
 
     # ================================================================
     # 靜態頁面同步邏輯
     # ================================================================
 
-    def _sync_website_pages(self):
-        """將規則的驗證模式同步到 website.page 的 visibility 與 groups_id
+    @api.model
+    def _get_page_state(self, page):
+        """website.page 目前的保護狀態（公開為空字串）"""
+        if page.visibility == 'restricted_group':
+            return 'restricted_group:%s' % ','.join(map(str, sorted(page.groups_id.ids)))
+        return page.visibility or ''
+
+    def _get_target_page_state(self):
+        """本規則應寫到頁面上的保護狀態"""
+        self.ensure_one()
+        if self.auth_mode == 'group':
+            return 'restricted_group:%s' % (self.group_id.id or '')
+        return 'connected'
+
+    @api.model
+    def _sync_website_pages(self, pages):
+        """將規則同步到 website.page 的 visibility 與 groups_id（第二道保護）
 
         同步方向：rule → website.page（單向）
-        - auth_mode = signed_in → visibility = 'signed_in', groups_id = False
+        - auth_mode = signed_in → visibility = 'connected', groups_id = False
         - auth_mode = group → visibility = 'restricted_group', groups_id = group_id
+        - 沒有啟用中的規則 → 還原為公開
+
+        只動「公開」或「目前狀態就是規則寫入的」頁面，手動設定的保護一律保留。
+        規則限定網站、頁面卻是各網站共用時不同步，否則會連其他網站一起鎖住；
+        這種情況由 ir.http 的閘門負責。
         """
-        for rule in self:
-            if rule.page_type != 'static' or not rule.website_page_id:
-                continue
-
-            page = rule.website_page_id.sudo()
-            if rule.auth_mode == 'signed_in':
-                page.write({
-                    'visibility': 'connected',
-                    'groups_id': [(5, 0, 0)],
-                })
-            elif rule.auth_mode == 'group' and rule.group_id:
-                page.write({
-                    'visibility': 'restricted_group',
-                    'groups_id': [(6, 0, [rule.group_id.id])],
-                })
-
-    def _reset_website_pages(self):
-        """還原靜態頁面為公開狀態（安全版本）
-
-        檢查同一頁面是否還有其他啟用中的規則：
-        - 若有：重新同步到剩餘規則的設定
-        - 若無：將 visibility 設為空字串（公開），清除 groups_id
-        用於規則停用或刪除時。
-        """
-        for rule in self:
-            if rule.page_type != 'static' or not rule.website_page_id:
-                continue
-
-            page = rule.website_page_id.sudo()
-            # 查詢同一頁面是否還有其他啟用中的規則（排除當前規則）
-            remaining_rule = self.sudo().search([
-                ('id', '!=', rule.id),
-                ('id', 'not in', self.ids),
-                ('page_type', '=', 'static'),
-                ('website_page_id', '=', rule.website_page_id.id),
+        Rule = self.sudo().with_context(active_test=False)
+        for page in pages.sudo().exists():
+            managers = Rule.search([('synced_page_id', '=', page.id)])
+            state = self._get_page_state(page)
+            managed = state in managers.mapped('synced_page_state')
+            rule = Rule.search([
                 ('active', '=', True),
-            ], order='sequence, id', limit=1)
+                ('page_type', '=', 'static'),
+                ('website_page_id', '=', page.id),
+            ] + ([] if page.website_id else [('website_id', '=', False)]), limit=1)
+            managers.write({'synced_page_id': False, 'synced_page_state': False})
+            if state and not managed:
+                continue
+            target = rule._get_target_page_state() if rule else ''
+            if target != state:
+                # no_cow：context 帶 website_id 時也要寫在這一頁，不要另外複製一份
+                page.with_context(no_cow=True).write({
+                    'visibility': target.split(':')[0],
+                    'groups_id': [(6, 0, rule.group_id.ids if rule.auth_mode == 'group' else [])],
+                })
+            if rule:
+                rule.write({'synced_page_id': page.id, 'synced_page_state': target})
 
-            if remaining_rule:
-                # 有其他規則存在，重新同步到該規則的設定
-                remaining_rule._sync_website_pages()
-            else:
-                # 無其他規則，還原為公開
-                page.write({
-                    'visibility': '',
-                    'groups_id': [(5, 0, 0)],
+    def _get_rule_websites(self):
+        """規則適用的網站；頁面屬於單一網站時以頁面的網站為準"""
+        self.ensure_one()
+        page_website = self.website_page_id.sudo().website_id if self.page_type == 'static' else self.website_id
+        return page_website or self.website_id or self.env['website'].sudo().search([])
+
+    @api.model
+    def _get_served_page(self, website, url):
+        """網站在 url 實際顯示的頁面（網站專屬頁優先，和核心 _serve_page 相同）"""
+        return self.env['website.page'].sudo().search(
+            [('url', '=', url)] + website.website_domain(), order='website_id asc', limit=1)
+
+    def _handover_to_page_visibility(self):
+        """移除模組前：只靠閘門保護的頁面，改由頁面本身的 visibility 接手"""
+        for rule in self.sudo().search([('page_type', '=', 'static'), ('website_page_id', '!=', False)]):
+            for website in rule._get_rule_websites():
+                page = self._get_served_page(website, rule.website_page_id.url)
+                if not page or self._get_page_state(page):
+                    continue
+                # 共用頁＋限定網站：帶 website_id 寫 view，核心會另建該網站專屬的頁面
+                limited = rule.website_id and not page.website_id
+                page.view_id.with_context(website_id=website.id if limited else False).write({
+                    'visibility': rule._get_target_page_state().split(':')[0],
+                    'groups_id': [(6, 0, rule.group_id.ids if rule.auth_mode == 'group' else [])],
                 })
 
     # ================================================================
@@ -413,51 +521,40 @@ class WoowWebsiteAuthRule(models.Model):
         回傳 dict 列表（而非 recordset），避免 recordset cache 問題。
 
         :param website_id: 網站 ID，0 代表不限網站
-        :return: list of dict，每個 dict 包含規則的關鍵欄位
+        :return: list of dict，每個 dict 包含規則的關鍵欄位；動態規則有
+            path_prefix，靜態規則有 page_url（頁面屬於單一網站時只在該網站生效）
         """
-        domain = [
-            ('active', '=', True),
-            ('page_type', '=', 'dynamic'),
-        ]
-        if website_id:
-            domain.append(('website_id', 'in', [False, website_id]))
-        else:
-            domain.append(('website_id', '=', False))
-
-        rules = self.sudo().search(domain, order='sequence, id')
         result = []
-        for rule in rules:
-            # 取得 group 的 xml_id 供 has_group() 使用
-            group_xml_id = False
-            if rule.auth_mode == 'group' and rule.group_id:
-                external_ids = rule.group_id.get_external_id()
-                group_xml_id = external_ids.get(rule.group_id.id, False)
-
-            group_xml_ids = []
-            if rule.auth_mode == 'multi_group' and rule.group_ids:
-                for group in rule.group_ids:
-                    ext_ids = group.get_external_id()
-                    xml_id = ext_ids.get(group.id, False)
-                    if xml_id:
-                        group_xml_ids.append(xml_id)
-
+        for rule in self.sudo().search([('active', '=', True)], order='sequence, id'):
+            page = rule.website_page_id if rule.page_type == 'static' else self.env['website.page']
+            rule_website = page.website_id or rule.website_id
+            if rule_website and rule_website.id != website_id:
+                continue
+            groups = rule.group_ids if rule.auth_mode == 'multi_group' else rule.group_id
             result.append({
                 'id': rule.id,
-                'path_prefix': normalize_prefix(rule.path_prefix),
+                'path_prefix': normalize_prefix(rule.path_prefix) if rule.page_type == 'dynamic' else '',
+                'page_url': page.url or '',
                 'auth_mode': rule.auth_mode,
                 'deny_action': rule.deny_action,
                 'redirect_url': rule.redirect_url or '',
-                'group_xml_id': group_xml_id,
-                'group_xml_ids': group_xml_ids,
+                'group_ids': groups.ids,
             })
         return result
 
     def _clear_rule_cache(self):
-        """清除規則快取，於規則異動時呼叫
+        """清除規則快取與 sitemap 快取，於規則異動時呼叫
 
         使用 registry.clear_cache() 清除 ormcache（Odoo 18 標準做法）。
         """
         self.env.registry.clear_cache()
+        self.env['ir.attachment'].sudo().search([
+            ('type', '=', 'binary'), ('url', '=like', '/sitemap-%.xml'),
+        ]).filtered(lambda attachment: _SITEMAP_URL_RE.match(attachment.url)).unlink()
+
+    def action_dismiss_upgrade_notice(self):
+        """管理員看過升級提醒"""
+        self.write({'upgrade_notice': False})
 
     # ================================================================
     # Onchange
