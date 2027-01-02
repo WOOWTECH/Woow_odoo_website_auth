@@ -505,6 +505,10 @@ Test plans and results are documented in the `docs/plans/` directory.
 
 ## Changelog
 
+### v18.0.1.4.1 (2027-01-02)
+
+- Restored the Traditional Chinese name, summary and description in the app list
+
 ### v18.0.1.4.0 (2027-01-02) — rule coverage and usability
 
 - Corrected which pages a rule applies to; static rules now support all deny actions

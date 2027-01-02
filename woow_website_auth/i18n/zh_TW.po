@@ -1127,3 +1127,24 @@ msgid ""
 msgstr ""
 "您的帳號目前沒有權限存取此頁面。<br/>\n"
 "                        如需開通存取權限，請聯繫管理員。"
+
+#. module: woow_website_auth
+#: model:ir.module.module,shortdesc:base.module_woow_website_auth
+msgid "Woow Website Auth"
+msgstr "Woow 網站存取控制"
+
+#. module: woow_website_auth
+#: model:ir.module.module,summary:base.module_woow_website_auth
+msgid "Centralized access control for website pages"
+msgstr "網站頁面統一存取控制"
+
+#. module: woow_website_auth
+#: model:ir.module.module,description:base.module_woow_website_auth
+msgid ""
+"\n"
+"Centralized access control for the dynamic and static pages of membership websites.\n"
+"Administrators manage the access rules of all pages from the backend.\n"
+msgstr ""
+"\n"
+"為會員制網站提供動態與靜態頁面的統一存取控制。\n"
+"管理員可在後台統一管理所有頁面的存取權限。\n"
