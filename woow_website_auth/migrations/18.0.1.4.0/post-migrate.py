@@ -11,6 +11,7 @@
   首頁（/）則由 KEEP_HOMEPAGE_OPEN 決定。
 - 同一頁有多條規則時，現在全部都要通過；頁面原本的保護不會改成比較寬的，並標記提醒。
 - 手動建立的群組以前一律不放行、現在開始放行；自訂導向填了站外網址的，也標記提醒。
+- 網站專屬頁在升級前就有保護的，分不出是規則還是人設的：一律保留，並標記提醒。
 - 補記「頁面目前的保護是哪條規則寫入的」，之後改綁或停用時才知道能不能還原。
 - 所有標記都寫進升級紀錄；後台規則頁也會顯示，看過可以關掉。
 
@@ -199,6 +200,9 @@ def _check_static(rule):
         _notice(rule, 'starts', 'page %s on website(s) %s' % (page.url, (added - homes).ids))
     elif not added and rule.synced_page_id and rule.website_id and not page.website_id and rule.env['website'].search_count([]) > 1:
         _notice(rule, 'other_sites', 'page %s is shared by several websites' % page.url)
+    if rule.active and rule._get_kept_copies():
+        _notice(rule, 'copies', 'page %s has its own protected version on website(s) %s' % (
+            page.url, rule._get_kept_copies().website_id.ids))
     if rule.active and rule._get_differing_page_rules():
         _notice(rule, 'several', 'page %s also has rules %s' % (
             page.url, rule._get_differing_page_rules().ids))

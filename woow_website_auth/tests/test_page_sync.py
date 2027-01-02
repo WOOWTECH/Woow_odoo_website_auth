@@ -123,7 +123,7 @@ class TestPageSync(PageRuleCase):
         return copy
 
     def _forget(self, page):
-        """升級前就複製出來的頁面：沒有同步紀錄"""
+        """升級前就有的頁面：沒有同步紀錄"""
         self.env.flush_all()
         self.env.cr.execute('UPDATE website_page SET woow_synced_state = NULL WHERE id = %s', [page.id])
         self.env.invalidate_all()
@@ -131,12 +131,12 @@ class TestPageSync(PageRuleCase):
     def test_website_copy_follows_the_rule(self):
         other = self.env['website'].create({'name': 'WA2', 'domain': 'http://wa2.example.com'})
         for legacy in (False, True):
-            with self.subTest(legacy=legacy):
+            with self.subTest(legacy=legacy):  # legacy：共用頁是升級前由規則保護的，之後才另建專屬頁
                 rule = self._static(self.generic, auth_mode='group', group_id=self.silver.id)
+                if legacy:
+                    self._forget(self.generic)
                 copy = self._edit_on(self.website)
                 self.assertEqual(copy.groups_id, self.silver)
-                if legacy:
-                    self._forget(copy)
                 self.authenticate('wauth_pg_portal', 'wauth_pg_portal')
                 self.assertRedirect(self._get('/wa-page'), '/website/access-denied')
                 rule.auth_mode = 'signed_in'
@@ -221,6 +221,141 @@ class TestPageSync(PageRuleCase):
         self.assertEqual([page.visibility for page in copies], ['connected', 'connected'])
         rule.active = False
         self.assertFalse(any(page.visibility for page in copies))
+
+    def _silver(self):
+        return {'visibility': 'restricted_group', 'groups_id': [(6, 0, self.silver.ids)]}
+
+    def _assert_kept(self, page, marker='WA'):
+        """專屬頁維持手動設的 Silver，真的用訪客去讀也讀不到"""
+        self.env.invalidate_all()
+        self.assertEqual((page.visibility, page.groups_id), ('restricted_group', self.silver))
+        self.authenticate(None, None)
+        res = self._get('/wa-page')
+        self.assertNotEqual(res.status_code, 200)
+        self.assertNotIn(marker, res.text)
+
+    def _change_rule(self, change):
+        """在共用頁建一條和專屬頁要求相同的規則，再用各種方式讓它不再需要這個保護"""
+        rule = self._static(self.generic, auth_mode='group', group_id=self.silver.id)
+        if change == 'archive':
+            rule.active = False
+        elif change == 'delete':
+            rule.unlink()
+        elif change == 'group':
+            rule.group_id = self.env['res.groups'].create({'name': 'WA other group'})
+            rule.active = False
+        elif change == 'login':
+            rule.auth_mode = 'signed_in'
+            rule.active = False
+        elif change == 'rebind':
+            rule.website_page_id = self.other
+        elif change == 'dynamic':
+            rule.write({'page_type': 'dynamic', 'path_prefix': '/wa-x', 'website_page_id': False})
+        elif change == 'website':
+            rule.website_id = self.env['website'].create({'name': 'WA3'})
+        elif change == 'reorder':
+            rule.sequence = 99
+            rule.homepage_pending_ids = self.website
+            rule.action_dismiss_upgrade_notice()
+            rule.active = False
+        self.assertFalse(self.generic.visibility)
+
+    _CHANGES = ('archive', 'delete', 'group', 'login', 'rebind', 'dynamic', 'website', 'reorder')
+
+    def test_copy_without_record_is_kept(self):
+        """升級前手動保護的專屬頁沒有紀錄：狀態剛好和規則相同，也不可以當成規則寫的"""
+        copy = self._edit_on(self.website)
+        for change in self._CHANGES:
+            with self.subTest(change=change):
+                copy.write(self._silver())
+                self._forget(copy)
+                self._change_rule(change)
+                self._assert_kept(copy, 'WACOPY')
+
+    def test_copy_protected_in_page_properties_is_kept(self):
+        """新裝也一樣：在某個網站設定共用頁的可見性時，Odoo 才另建那個網站的專屬頁"""
+        def dialog(page):
+            self.env['website.page.properties'].with_user(self.designer).with_context(
+                website_id=self.website.id).create({
+                'target_model_id': page.id, 'website_id': self.website.id}).write(self._silver())
+        ways = {
+            'page': lambda page: page.write(self._silver()),
+            'view': lambda page: page.view_id.write(self._silver()),
+            'dialog': dialog,
+        }
+        for ruled_before in (False, True):
+            for way, protect in ways.items():
+                for change in ('archive', 'delete', 'group'):
+                    with self.subTest(way=way, change=change, ruled_before=ruled_before):
+                        if ruled_before:  # 共用頁以前有過規則，留有「公開」的紀錄
+                            self._static(self.generic).unlink()
+                        else:
+                            self._forget(self.generic)
+                        website_page = self.generic.with_context(website_id=self.website.id)
+                        if way == 'dialog':
+                            website_page = website_page.with_user(self.designer)
+                        protect(website_page)
+                        copy = self.Rule._get_served_page(self.website, '/wa-page')
+                        self.assertEqual(copy.website_id, self.website)
+                        self._change_rule(change)
+                        self._assert_kept(copy, 'WAGENERIC')
+                        copy.unlink()
+
+    def test_copy_of_hand_protected_page_is_kept(self):
+        """來源是手動保護的：另建的專屬頁也算手動"""
+        self.generic.write(self._silver())
+        self._forget(self.generic)
+        copy = self._edit_on(self.website)
+        self.assertEqual(copy.woow_synced_state, 'manual')
+        self.generic.write({'visibility': ''})
+        self._change_rule('archive')
+        self._assert_kept(copy, 'WACOPY')
+
+    def test_copy_changed_through_the_view_is_kept(self):
+        """經由 view 改掉、再改回和規則相同的保護，也是手動設定"""
+        rule = self._static(self.generic, auth_mode='group', group_id=self.silver.id)
+        copy = self._edit_on(self.website)
+        copy.view_id.write({'visibility': 'connected', 'groups_id': [(5,)]})
+        copy.view_id.write(self._silver())
+        rule.active = False
+        self.assertFalse(self.generic.visibility)
+        self._assert_kept(copy, 'WACOPY')
+
+    def test_copy_created_with_another_protection_is_kept(self):
+        """共用頁由規則管理，在某個網站改成別的保護：另建的專屬頁是手動的"""
+        rule = self._static(self.generic)
+        self.generic.with_context(website_id=self.website.id).write(self._silver())
+        copy = self.Rule._get_served_page(self.website, '/wa-page')
+        self.assertEqual((copy.website_id, copy.woow_synced_state), (self.website, 'manual'))
+        self.assertEqual(self.generic.visibility, 'connected')
+        rule.write({'auth_mode': 'group', 'group_id': self.silver.id})
+        rule.active = False
+        self.assertFalse(self.generic.visibility)
+        self._assert_kept(copy, 'WAGENERIC')
+
+    def test_cloned_page_is_kept(self):
+        rule = self._static(self.generic)
+        clone = self.generic.copy({'name': 'WA clone', 'url': '/wa-clone', 'website_id': self.website.id})
+        self.assertEqual((clone.visibility, clone.woow_synced_state), ('connected', 'manual'))
+        rule.unlink()
+        self.assertEqual(clone.visibility, 'connected')
+
+    def test_hint_about_kept_copy(self):
+        copy = self._edit_on(self.website)
+        rule = self._static(self.generic, auth_mode='group', group_id=self.silver.id)
+        self.assertNotIn('not set by rules', rule.setting_hint or '')
+        copy.write(self._silver())
+        rule.invalidate_recordset()
+        self.assertIn('not set by rules', rule.setting_hint)
+        self.assertIn(self.website.name, rule.setting_hint)
+
+    def test_uninstall_keeps_hand_protected_copy(self):
+        copy = self._edit_on(self.website)
+        copy.write(self._silver())
+        self._forget(copy)
+        self._static(self.generic)
+        uninstall_hook(self.env)
+        self.assertEqual((copy.visibility, copy.groups_id), ('restricted_group', self.silver))
 
     def test_pending_homepage_does_not_open_a_protected_page(self):
         """首頁待確認、專屬首頁後來被刪掉：共用頁已經受保護，同步時不可打開"""

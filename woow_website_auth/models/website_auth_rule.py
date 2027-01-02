@@ -259,6 +259,10 @@ class WoowWebsiteAuthRule(models.Model):
             hints.append(_('The website "%(website)s" has its own version of this page at %(url)s. '
                            'This rule does not cover it; create a rule for that page if needed.',
                            website=copy.website_id.name, url=copy.url))
+        for copy in self._get_kept_copies():
+            hints.append(_('The website "%s" has its own version of this page, and its visibility was not set by '
+                           'rules. It stays as it is when this rule is changed, archived or deleted. '
+                           'Change it in the page properties if needed.', copy.website_id.name))
         others = self._get_differing_page_rules()
         if others:
             hints.append(_('Other rules with different requirements also cover this page (%s). '
@@ -295,6 +299,10 @@ class WoowWebsiteAuthRule(models.Model):
                           'one rule per website.'),
             'other_sites': _('The page of this rule is shared by several websites and is still restricted on '
                              'all of them. Save the rule again to restrict only the selected website.'),
+            'copies': _('A website has its own version of this page that was already restricted before the last '
+                        'upgrade. There is no record of whether a rule or a person restricted it, so it stays '
+                        'restricted even when this rule is changed, archived or deleted. '
+                        'Please check its page properties.'),
             'several': _('The page of this rule has several rules with different requirements. Since the last upgrade '
                          'people must meet all of them. The existing page protection was not loosened. '
                          'Please check that this is what you want.'),
@@ -366,6 +374,15 @@ class WoowWebsiteAuthRule(models.Model):
             ('website_id', 'in', self._get_rule_websites().ids),
         ]).filtered(lambda copy: not self.env['ir.http']._woow_find_rules(
             copy.website_id, [copy.url], copy.url))
+
+    def _get_kept_copies(self):
+        """規則選的是共用頁，同網址的網站專屬版本卻另有不是規則寫入的保護：規則不會動它"""
+        page = self.website_page_id.sudo()
+        if self.page_type != 'static' or not page or page.website_id:
+            return page.browse()
+        return self._website_pages().search([
+            ('url', '=', page.url), ('website_id', 'in', self._get_rule_websites().ids),
+        ]).filtered(lambda copy: copy.visibility and not copy._woow_is_managed())
 
     @api.depends('active', 'page_type', 'path_prefix', 'website_id', 'website_page_id',
                  'auth_mode', 'group_id', 'group_ids', 'homepage_pending_ids')
@@ -745,14 +762,15 @@ class WoowWebsiteAuthRule(models.Model):
         - auth_mode = group → visibility = 'restricted_group', groups_id = group_id
         - 沒有啟用中的規則 → 還原為公開
 
-        只動「公開」或「目前狀態就是規則寫入的」頁面，手動設定的保護一律保留。
+        只動「公開」或「有紀錄是規則寫入的」頁面，手動設定的保護一律保留；沒有紀錄的
+        也當手動，不因為狀態剛好和規則相同就認定是規則寫的。
         規則限定網站、頁面卻是各網站共用時不同步，否則會連其他網站一起鎖住；
         這種情況由 ir.http 的閘門負責。
 
         同一頁有多條規則時寫入最嚴的一種，不可比目前管理它的規則寬。升級前就同步到
         共用頁的限定網站規則也算在內，直到管理員重新儲存那條規則（saved）為止。
 
-        網站編輯器會替網站另建專屬頁，並複製當時的保護。同網址、狀態還是規則寫入的
+        網站編輯器會替網站另建專屬頁，並複製當時的保護與紀錄。同網址、狀態還是規則寫入的
         專屬頁一併處理；被人改過的不動（改成公開的由閘門負責）。
         """
         saved = saved if saved is not None else self.browse()
@@ -764,11 +782,9 @@ class WoowWebsiteAuthRule(models.Model):
             sources = page | (page.website_id and self._get_same_pages(page).filtered(
                 lambda source: not source.website_id) or page)
             managers = Rule.search([('synced_page_id', 'in', sources.ids)])
-            todo.append((page, managers, managers.mapped('synced_page_state')))
-        for page, managers, states in todo:
+            todo.append((page, managers, page._woow_is_managed()))
+        for page, managers, managed in todo:
             state = self._get_page_state(page)
-            managed = page.woow_synced_state != 'manual' and (
-                state and state in states or page.woow_synced_state == self._get_sync_mark(page, state))
             if not managed and (state or page not in pages):
                 if state and page.woow_synced_state:
                     page.with_context(no_cow=True).write({'woow_synced_state': 'manual'})

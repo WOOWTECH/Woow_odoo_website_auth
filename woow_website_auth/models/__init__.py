@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+from . import ir_ui_view
 from . import website
 from . import website_auth_rule
 from . import website_auth_test

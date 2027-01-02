@@ -53,6 +53,16 @@ msgid "A website has its own version at another address"
 msgstr ""
 
 #. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"A website has its own version of this page that was already restricted "
+"before the last upgrade. There is no record of whether a rule or a person "
+"restricted it, so it stays restricted even when this rule is changed, "
+"archived or deleted. Please check its page properties."
+msgstr ""
+
+#. module: woow_website_auth
 #: model_terms:ir.ui.view,arch_db:woow_website_auth.woow_website_auth_rule_view_form
 msgid "Access Control"
 msgstr ""
@@ -900,6 +910,15 @@ msgstr ""
 msgid ""
 "The website \"%(website)s\" has its own version of this page at %(url)s. "
 "This rule does not cover it; create a rule for that page if needed."
+msgstr ""
+
+#. module: woow_website_auth
+#. odoo-python
+#: code:addons/woow_website_auth/models/website_auth_rule.py:0
+msgid ""
+"The website \"%s\" has its own version of this page, and its visibility was "
+"not set by rules. It stays as it is when this rule is changed, archived or "
+"deleted. Change it in the page properties if needed."
 msgstr ""
 
 #. module: woow_website_auth

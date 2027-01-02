@@ -8,7 +8,7 @@ class WebsitePage(models.Model):
     _inherit = 'website.page'
 
     # 規則最後寫入的「保護狀態 網址」（公開為 public）；有人手動改成別的保護時為 manual。
-    # Odoo 另建網站專屬頁時會一起複製，所以專屬頁也認得出來
+    # Odoo 另建網站專屬頁時由 copy_data 帶上，所以專屬頁也認得出來；空白代表沒有紀錄
     woow_synced_state = fields.Char(string='Protection Written by Rules', readonly=True)
 
     @api.depends('name', 'url', 'website_id')
@@ -21,15 +21,42 @@ class WebsitePage(models.Model):
                 page.display_name = '%s (%s) [%s]' % (
                     page.name, page.url, page.sudo().website_id.name or _('All websites'))
 
-    def write(self, vals):
+    def _woow_is_managed(self):
+        """目前的保護是不是規則寫入的
+
+        只看紀錄（頁面上的，或規則記下自己同步到這一頁的），不用「狀態剛好和規則相同」
+        推定；沒有紀錄一律當作手動設定的。
+        """
+        self.ensure_one()
+        Rule = self.env['woow.website.auth.rule'].sudo().with_context(active_test=False)
+        state = Rule._get_page_state(self.view_id)  # 寫入途中頁面上的相關欄位讀不到值，要看 view
+        if self.woow_synced_state == 'manual':
+            return False
+        return self.woow_synced_state == Rule._get_sync_mark(self, state) or bool(state and Rule.search_count([
+            ('synced_page_id', '=', self.id), ('synced_page_state', '=', state)], limit=1))
+
+    def copy_data(self, default=None):
+        """Odoo 替網站另建專屬頁（帶 view_id）時：來源由規則管理就帶上規則的紀錄，其餘算手動"""
+        vals_list = super().copy_data(default=default)
         Rule = self.env['woow.website.auth.rule']
-        by_hand = vals.keys() & {'visibility', 'groups_id'} and 'woow_synced_state' not in vals
-        states = {page: Rule._get_page_state(page) for page in self} if by_hand else {}
-        result = super().write(vals)
-        for page, state in states.items():
-            new_state = Rule._get_page_state(page)
-            if new_state != state:
-                super(WebsitePage, page).write({'woow_synced_state': new_state and 'manual'})
+        for page, vals in zip(self.sudo(), vals_list):
+            state = Rule._get_page_state(page.view_id)
+            if (default or {}).get('view_id') and vals.get('url') == page.url and page._woow_is_managed():
+                vals['woow_synced_state'] = Rule._get_sync_mark(page, state)
+            else:
+                vals['woow_synced_state'] = state and 'manual'
+        return vals_list
+
+    def write(self, vals):
+        if not vals.keys() & {'visibility', 'groups_id'}:
+            result = super().write(vals)
+        else:
+            by_hand = 'woow_synced_state' not in vals
+            views = self.view_id
+            states = views._woow_get_page_states() if by_hand else {}
+            result = super(WebsitePage, self.with_context(woow_page_write=True)).write(vals)
+            if by_hand:
+                views._woow_mark_by_hand(states)
         if vals.keys() & {'url', 'website_id', 'view_id'}:
             # 規則快取存的是頁面網址與網站，要在寫入之後再清一次
             self.env.registry.clear_cache()

@@ -197,6 +197,32 @@ class TestMigration14(PageRuleCase):
         self.assertFalse(self.generic.visibility)
         self.assertLogin(self._get('/wa-page'), '/wa-page')
 
+    def test_protected_website_copy_is_kept_and_reported(self):
+        """升級前就有保護的專屬頁分不出是誰設的：升級後停用、刪除規則都不可打開，並提醒管理員"""
+        group = {'visibility': 'restricted_group', 'groups_id': [(6, 0, self.silver.ids)]}
+        for change in ('archive', 'group', 'delete'):
+            with self.subTest(change=change):
+                copy = self._page('/wa-page', 'WASPECIFIC', website=self.website, key=self.generic.key, **group)
+                rule = self._legacy(self._static(self.generic, auth_mode='group', group_id=self.silver.id))
+                self._migrate()
+                self.assertEqual((rule.active, rule.upgrade_notice), (True, 'copies'))
+                self.assertIn('own version', rule.upgrade_notice_text)
+                self.assertEqual(rule.synced_page_id, self.generic)
+                if change == 'group':
+                    rule.auth_mode = 'signed_in'
+                    self.assertEqual(self.generic.visibility, 'connected')
+                rule.active = False
+                if change == 'delete':
+                    rule.unlink()
+                self.env.invalidate_all()
+                self.assertFalse(self.generic.visibility)
+                self.assertEqual((copy.visibility, copy.groups_id), ('restricted_group', self.silver))
+                self.authenticate(None, None)
+                res = self._get('/wa-page')
+                self.assertNotEqual(res.status_code, 200)
+                self.assertNotIn('WASPECIFIC', res.text)
+                copy.unlink()
+
     def test_rerun_changes_nothing(self):
         code = self.website.default_lang_id.url_code
         self._legacy(self._dyn('/wa-a'), path_prefix='/%s/wa-page' % code)
