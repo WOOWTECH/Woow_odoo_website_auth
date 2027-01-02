@@ -44,7 +44,7 @@ The module also introduces a membership group hierarchy (Silver Member, Gold Mem
 |-----------|----------|
 | No centralized page access control in Odoo Community | Unified auth rule management under Website > Configuration > Auth Rules |
 | Dynamic pages (URLs) cannot be protected without custom code | URL prefix matching intercepts any dynamic route (e.g., `/appointment`, `/blog`), including the other routes registered for the same controller (e.g., `/event` also covers `/events`) |
-| Static pages require manual visibility editing per page | Auth rules auto-sync visibility settings to `website.page` records |
+| Static pages require manual visibility editing per page | Static rules protect the page address directly and also sync the visibility setting of the `website.page` record |
 | Only simple login-required checks are available | Three auth modes: `signed_in`, `group`, and `multi_group` |
 | No flexible deny behavior | Three deny actions: redirect to login, redirect to custom URL, or render 403 |
 | Membership tiers require complex group management | Chained group hierarchy (Gold implies Silver implies Portal) with one-click upgrade/downgrade |
@@ -57,10 +57,12 @@ The module also introduces a membership group hierarchy (Silver Member, Gold Mem
 ### Core Capabilities
 
 - **Dynamic Page Protection** -- Match frontend URLs by prefix (e.g., `/appointment`, `/blog`, `/shop/premium`) and intercept unauthorized access before the page is rendered.
-- **Static Page Protection** -- Sync auth rules directly to `website.page` visibility settings; changes are applied immediately and reversed when rules are deactivated or deleted.
+- **Static Page Protection** -- Protect a page by its address and website, with the same deny actions as dynamic rules. The `website.page` visibility setting is kept in sync as a second check.
 - **Three Auth Modes** -- `signed_in` (any logged-in user), `group` (specific user group), `multi_group` (any of multiple groups).
-- **Three Deny Actions** -- `redirect_login` (302 to `/web/login` with redirect parameter), `redirect_custom` (302 to a custom URL), `render_403` (403 Forbidden page).
-- **Sequence-Based Priority** -- First-match-stops evaluation with drag-and-drop reordering in the list view.
+- **Three Deny Actions** -- `redirect_login` (303 to `/web/login`; after signing in the visitor returns to the full original address), `redirect_custom` (303 to a custom URL), `render_403` (403 Forbidden page).
+- **Longest Prefix Wins** -- The most specific prefix decides; drag-and-drop order only breaks ties. See [Rule Matching](#rule-matching).
+- **Test a URL** -- Enter an address, a person (visitor or a specific user) and a website to see whether it is allowed (including the page's own visibility), where it redirects, and which rule decides. Read-only; for rule managers only.
+- **Filtered Listings** -- Website search, autocomplete, `/pages` and `/sitemap.xml` leave out pages the current visitor may not open.
 - **Multi-Website Support** -- Rules can be scoped to a specific website or applied globally across all websites.
 
 ### Performance & Caching
@@ -71,13 +73,15 @@ The module also introduces a membership group hierarchy (Silver Member, Gold Mem
 
 ### Membership System
 
-- **Group Hierarchy** -- Gold Member implies Silver Member implies Portal User implies Public User.
+- **Group Hierarchy** -- Gold Member implies Silver Member implies Portal User.
 - **Partner Upgrade/Downgrade API** -- `action_upgrade_to_silver()`, `action_upgrade_to_gold()`, `action_downgrade_to_portal()` methods on `res.partner`.
 - **Graceful Skip** -- Partners without linked user accounts are silently skipped during upgrade/downgrade operations.
 
 ### Static Page Sync
 
-- **Bidirectional Lifecycle** -- Creating or updating a rule syncs visibility to `website.page`; deactivating or deleting a rule restores the page to public.
+- **Lifecycle** -- Creating or updating a rule syncs visibility to `website.page`. Deactivating or deleting the rule, choosing another page or changing the page type restores the previous page to public.
+- **Manual Settings Are Kept** -- If somebody set a visibility on the page by hand, the rule neither overwrites nor removes it; the visitor must then pass both (rule first). If the page is set to Public by hand, the rule still decides. The list and form warn about such conflicts.
+- **Shared Pages** -- A rule limited to one website does not change the visibility of a page shared by several websites; the rule itself protects that website.
 - **Visibility Mapping** -- `signed_in` maps to `connected`, `group` maps to `restricted_group` with the specified `groups_id`.
 
 ---
@@ -114,8 +118,8 @@ flowchart TD
     H -->|No| J
     I -->|Yes| E
     I -->|No| J
-    J -->|redirect_login| K[302 → /web/login]
-    J -->|redirect_custom| L[302 → custom URL]
+    J -->|redirect_login| K[303 → /web/login]
+    J -->|redirect_custom| L[303 → custom URL]
     J -->|render_403| M[403 Forbidden]
 ```
 
@@ -141,12 +145,12 @@ classDiagram
         +write()
         +unlink()
         +_sync_website_pages()
-        +_reset_website_pages()
         +_get_active_rules()
         +_clear_rule_cache()
     }
     class IrHttp {
         +_frontend_pre_dispatch()
+        +_serve_page()
         +_check_auth()
         +_deny_access()
     }
@@ -165,7 +169,6 @@ classDiagram
 graph TD
     A[Gold Member] -->|implies| B[Silver Member]
     B -->|implies| C[Portal User]
-    C -->|implies| D[Public User]
 ```
 
 ---
@@ -175,12 +178,15 @@ graph TD
 ```
 woow_website_auth/
 ├── __init__.py                          # Module root init
-├── __manifest__.py                      # Module manifest (v18.0.1.0.0)
+├── __manifest__.py                      # Module manifest
 ├── models/
 │   ├── __init__.py                      # Models init
 │   ├── ir_http.py                       # Frontend interception engine
 │   │                                    #   _frontend_pre_dispatch() override,
-│   │                                    #   _check_auth(), _deny_access()
+│   │                                    #   _serve_page(), _check_auth(), _deny_access()
+│   ├── website.py                       # Filters search results and the sitemap
+│   ├── website_page.py                  # Filters page search; page menu shows the website
+│   ├── website_auth_test.py             # "Test a URL" dialog
 │   ├── res_partner.py                   # Membership upgrade/downgrade API
 │   │                                    #   action_upgrade_to_silver(),
 │   │                                    #   action_upgrade_to_gold(),
@@ -331,14 +337,14 @@ Navigate to **Website > Configuration > Auth Rules**.
 | **Rule Name** (`name`) | Descriptive name for the rule. | `Protect Appointments` |
 | **Sequence** (`sequence`) | Tie-breaker (lower = higher priority) when matching dynamic rules have the same prefix length; the longest prefix always wins. | `10` |
 | **Active** (`active`) | Enable or disable the rule. | `True` |
-| **Website** (`website_id`) | Scope to a specific website, or leave empty for all websites. | *(empty)* |
+| **Website** (`website_id`) | Scope to a specific website, or leave empty for **all websites** (the list shows "All websites", and the form warns when there are several). A static rule must use the website its page belongs to. | *(empty)* |
 
 ### Step 3: Choose Page Type
 
 | Page Type | Description |
 |---|---|
 | **Dynamic** (`dynamic`) | Matches URLs by prefix. Use for routes like `/appointment`, `/blog`, `/shop/premium`. |
-| **Static** (`static`) | Binds to a specific `website.page` record. Visibility is synced directly to the page. |
+| **Static** (`static`) | Protects the address of a `website.page` record. If a website has its own copy of a shared page at the same address, the copy is covered too. |
 
 ### Step 4: Set Auth Mode
 
@@ -352,8 +358,8 @@ Navigate to **Website > Configuration > Auth Rules**.
 
 | Deny Action | Description | Additional Field |
 |---|---|---|
-| **Redirect to Login** (`redirect_login`) | 302 redirect to `/web/login` with a `redirect` parameter for post-login return. | -- |
-| **Redirect to Custom URL** (`redirect_custom`) | 302 redirect to a custom URL. | `redirect_url` (e.g., `/membership/upgrade`) |
+| **Redirect to Login** (`redirect_login`) | 303 redirect to `/web/login` with a `redirect` parameter for post-login return. Signed-in users without permission go to `/website/access-denied`. | -- |
+| **Redirect to Custom URL** (`redirect_custom`) | 303 redirect to a custom URL. | `redirect_url` (e.g., `/membership/upgrade`) |
 | **Render 403** (`render_403`) | Show 403 Forbidden page to the user. | -- |
 
 ### Step 6: Membership Groups
@@ -390,7 +396,9 @@ Since 18.0.1.3.1:
 
 A legacy `/` prefix (no longer accepted on save) matches the homepage and endpoints whose routes start with a converter (their static part is `/`); it never becomes a site-wide rule.
 
-`path_prefix` is normalised on save (surrounding whitespace and trailing `/` removed: `/event/` → `/event`). `/`, `?`, `#`, whitespace, `//` and prefixes under never-intercepted paths are rejected.
+`path_prefix` is normalised on save: the domain, the language prefix, `%XX` encoding, surrounding whitespace and a trailing `/` are removed, so an address copied from the browser works (`https://example.com/en/event/` → `/event`). If it differs from an existing page only in upper/lower case, or nothing exists under it, the form shows a hint but still saves. `/`, `?`, `#`, whitespace, `//` and prefixes under never-intercepted paths are rejected.
+
+**Static rules** compare the page address exactly, per website. When several rules cover the same address, static or dynamic, people must meet all of them; `sequence` only decides which rule's deny action is used first. Website designers can always open static pages, because they have to edit them. The homepage follows the rules of the page or address configured as the website's homepage.
 
 ---
 
@@ -413,17 +421,22 @@ Membership actions (`action_upgrade_to_silver`, `action_upgrade_to_gold`, `actio
 
 ### Known Limitations
 
-- **URL gate, not data-layer protection** — routes outside the protected prefix (`/sitemap.xml`, `/website/search`, `/website/snippet/filters` JSON, `/web/image/...`) can still expose URLs, names or cover images of protected content. Use record rules / publication flags to protect the data itself.
+- **Only website pages are protected** — images, attachments, the backend and other non-page addresses (for example `/web/image/...`, `/web/content/...`, uploaded files and calendar downloads) are **not** protected by these rules, even when they are used on a protected page. Anyone who has the address can open them.
+- **Not data-layer protection** — dynamic snippets placed on a public page can still show names or cover images of records whose own page is protected. Use record rules / publication flags to protect the data itself.
 - **Never-intercepted paths** — `/web/`, `/web/static/`, `/web/assets/`, `/web/content/`, `/web/image/`, `/website/translations`, `/website/action/`, `/website/access-denied`, `/sitemap`, `/_service_worker`.
 - **Redirect loops** — a `redirect_custom` target that would itself be denied (by the same or another rule) returns 403 instead of redirecting.
+- **Renamed copies of a shared page** — when the version of one website gets a new name and a new address at the same time, rules on the shared page no longer cover it and no hint is shown. Create a rule for that page.
+- **Page visibility set by hand** — rules only change a visibility that is recorded as written by a rule. A page whose visibility was changed by hand is no longer updated by rules, even if it is set back to the same value. Writing the value the rule already set (for example through the API) is not a change by hand: the page stays managed by the rule, and so does a website's own version created that way. To keep a page protected without the rule, choose a value that differs from that of the rule. A website's own version of a shared page without a record (for example one that was already restricted before the upgrade) counts as set by hand: it stays restricted when the rule is relaxed, archived, moved to another page or deleted, and the rule shows a hint. To hand it back, set it to Public and save the rule; a website's own version stays Public in its page properties and is protected by the rule at its address instead.
+- **Own version at a new address** — when the address of a website's own version changes, rules on the shared page no longer update it: it keeps its current visibility, also after the rule is relaxed or archived. Change it in the page properties.
+- **Custom URL** — must be an address on the same website; other websites are refused on save.
 
 ### Static Page Sync
 
-When syncing auth rules to `website.page` records, all writes are performed via `sudo()` to ensure the sync succeeds regardless of the current user's permissions. This is safe because the CRUD methods on `woow.website.auth.rule` are already protected by the ACL rules above.
+Static rules are checked when the page is served; the synced visibility is a second check. When syncing auth rules to `website.page` records, all writes are performed via `sudo()` to ensure the sync succeeds regardless of the current user's permissions. This is safe because the CRUD methods on `woow.website.auth.rule` are already protected by the ACL rules above.
 
 ### Frontend Interception
 
-The `_frontend_pre_dispatch()` method runs on every frontend request. It reads rules from the `ormcache` (no database access) and checks user permissions using `user._is_public()` and `user.has_group()` -- both standard Odoo security primitives.
+The `_frontend_pre_dispatch()` method runs on every frontend request and `_serve_page()` whenever a `website.page` is served. They read rules from the `ormcache` and check `user._is_public()` and the user's groups by database id, so groups created by hand work too.
 
 ### Input Validation
 
@@ -437,7 +450,7 @@ The `_frontend_pre_dispatch()` method runs on every frontend request. It reads r
 
 ### Test Results Summary
 
-The module has been verified with **25 comprehensive test cases** covering all features, edge cases, and security boundaries:
+The initial release was verified by hand with **25 test cases** covering all features, edge cases, and security boundaries:
 
 | # | Test | Result |
 |---|------|--------|
@@ -456,7 +469,7 @@ The module has been verified with **25 comprehensive test cases** covering all f
 | T12 | Member upgrade/downgrade cycle | **PASS** |
 | T13 | Edge cases (empty prefix, 403, no website) | **PASS** |
 | T14 | Gold + sub-path prefix | **PASS** |
-| T15 | Nested prefix priority with sequence | **PASS** |
+| T15 | Nested prefix priority (longest prefix wins since 18.0.1.3.1) | **PASS** |
 | T16 | Deactivate dynamic rule stops protection | **PASS** |
 | T17 | Delete static rule restores page | **PASS** |
 | T18 | display_path computed correctly | **PASS** |
@@ -491,6 +504,18 @@ Test plans and results are documented in the `docs/plans/` directory.
 ---
 
 ## Changelog
+
+### v18.0.1.4.0 (2027-01-02) — rule coverage and usability
+
+- Corrected which pages a rule applies to; static rules now support all deny actions
+- When a page has several static rules, people must meet all of them
+- After signing in, visitors return to the full address they asked for
+- Addresses copied from the browser are cleaned up when a rule is saved
+- Groups created by hand can be used in rules
+- Search, `/pages`, autocomplete and the sitemap follow the rules
+- New **Test a URL** dialog; the list and form show clearly when a rule applies to all websites
+- **When upgrading:** some rules may cover more pages than before. Open *Auth Rules → Filters → Needs Review After Upgrade* and check them; they are also listed in the upgrade log. A rule that had no effect before and would now restrict a homepage is archived until you activate it, and so is one that would now replace another rule with different requirements. If a rule protects a page that is also the homepage, it keeps protecting the address of that page, while the homepage itself stays as it was until you confirm on the rule. When a rule points to the shared page, a website's own version that was already restricted before the upgrade stays restricted when the rule is relaxed, archived or deleted; change it in the page properties. A page that a static rule points to directly, and whose visibility is the same as that of the rule, counts as managed by the rule after the upgrade, even if the visibility was once set by hand: archiving or deleting the rule makes the page public, as in 1.3.2. To keep it protected, first set another visibility in the page properties, or keep the rule
+- **When uninstalling:** pages protected by static rules keep their own visibility setting; addresses protected only by dynamic rules become public. Pages restricted to Silver / Gold stay closed to visitors, because those groups are removed with the module. A page can keep only one group: when its rules require several independent groups, or are combined with a dynamic rule, only one requirement remains after uninstalling, so more people can open it
 
 ### v18.0.1.3.2 (2026-12-27) — English source, Traditional Chinese translation
 

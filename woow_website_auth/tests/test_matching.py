@@ -26,8 +26,7 @@ def _rule(rule_id, prefix, auth_mode='signed_in', **kw):
         'auth_mode': auth_mode,
         'deny_action': 'redirect_login',
         'redirect_url': '',
-        'group_xml_id': False,
-        'group_xml_ids': [],
+        'group_ids': [],
     }
     vals.update(kw)
     return vals
@@ -93,7 +92,7 @@ class TestRuleMatching(TransactionCase):
 
     def test_longest_prefix_wins_over_sequence(self):
         """較寬的 /event 排在前面（sequence 較小）時，較窄的 /event/vip 仍然勝出"""
-        rules = [_rule(1, '/event'), _rule(2, '/event/vip', 'group', group_xml_id='base.group_system')]
+        rules = [_rule(1, '/event'), _rule(2, '/event/vip', 'group', group_ids=[self.env.ref('base.group_system').id])]
         self.assertEqual(_first(rules, '/event/vip/x'), 2)
         self.assertEqual(_first(rules, '/event/other'), 1)
 
@@ -119,7 +118,7 @@ class TestRuleMatching(TransactionCase):
 
         前一版把所有別名一起丟進「最長前綴」，/event/page 勝出後 /event 只剩 signed_in。
         """
-        silver = _rule(1, '/event', 'group', group_xml_id='woow_website_auth.group_member_silver')
+        silver = _rule(1, '/event', 'group', group_ids=[self.env.ref('woow_website_auth.group_member_silver').id])
         loose = _rule(2, '/event/page', 'signed_in')
         rules = [silver, loose]
         for path, route in (('/event', '/event'), ('/events', '/events'),
@@ -136,7 +135,7 @@ class TestRuleMatching(TransactionCase):
 
     def test_alias_root_rule_cannot_loosen_canonical_path(self):
         """/event（Silver）＋/events（signed_in）：請求 /event 仍要套用 Silver"""
-        rules = [_rule(1, '/event', 'group', group_xml_id='woow_website_auth.group_member_silver'),
+        rules = [_rule(1, '/event', 'group', group_ids=[self.env.ref('woow_website_auth.group_member_silver').id]),
                  _rule(2, '/events', 'signed_in')]
         self.assertEqual(_ids(rules, '/event', _routing_rule(EVENT_ROUTES, '/event')), [1, 2])
         self.assertEqual(_ids(rules, '/events', _routing_rule(EVENT_ROUTES, '/events')), [2, 1])
@@ -144,7 +143,7 @@ class TestRuleMatching(TransactionCase):
     def test_narrower_rule_still_loosens_paths_it_covers(self):
         """最長前綴仍然有效：endpoint 的所有路由都在 /shop/public 下時只套用 /shop/public"""
         routing = _routing_rule(['/shop/public', '/shop/public/<int:x>'], '/shop/public/<int:x>')
-        rules = [_rule(1, '/shop', 'group', group_xml_id='base.group_system'),
+        rules = [_rule(1, '/shop', 'group', group_ids=[self.env.ref('base.group_system').id]),
                  _rule(2, '/shop/public', 'signed_in')]
         self.assertEqual(_ids(rules, '/shop/public/3', routing), [2])
 
@@ -155,7 +154,7 @@ class TestRuleMatching(TransactionCase):
             'name': 'wauth unit portal', 'login': 'wauth_unit_portal',
             'groups_id': [(6, 0, [self.env.ref('base.group_portal').id])],
         })
-        rules = [_rule(1, '/event', 'group', group_xml_id='woow_website_auth.group_member_silver'),
+        rules = [_rule(1, '/event', 'group', group_ids=[self.env.ref('woow_website_auth.group_member_silver').id]),
                  _rule(2, '/event/page', 'signed_in')]
         chosen = gate.applicable_rules(
             rules, gate.candidate_paths('/events', _routing_rule(EVENT_ROUTES, '/events')))

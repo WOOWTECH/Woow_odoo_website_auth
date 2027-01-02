@@ -59,7 +59,8 @@ class TestEventAliasGate(HttpCase):
                 self.assertEqual(res.status_code, 303, url)
                 loc = urlsplit(res.headers['Location'])
                 self.assertEqual(loc.path, '/web/login')
-                self.assertEqual(parse_qs(loc.query).get('redirect'), [urlsplit(url).path])
+                # 登入後回到完整的原網址（含查詢字串）
+                self.assertEqual(parse_qs(loc.query).get('redirect'), [url])
 
     def test_portal_without_silver_denied(self):
         self.authenticate('wauth_ev_portal', 'wauth_ev_portal')

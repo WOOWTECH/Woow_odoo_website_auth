@@ -8,7 +8,11 @@
         <field name="name">woow.website.auth.rule.tree</field>
         <field name="model">woow.website.auth.rule</field>
         <field name="arch" type="xml">
-            <list>
+            <list decoration-warning="reminder or visibility_conflict" decoration-muted="not active and not reminder">
+                <header>
+                    <button name="%(woow_website_auth_test_action)d" type="action"
+                            string="Test a URL" display="always"/>
+                </header>
                 <field name="sequence" widget="handle"/>
                 <field name="name"/>
                 <field name="page_type"/>
@@ -17,7 +21,9 @@
                 <field name="display_path" string="Path"/>
                 <field name="auth_mode"/>
                 <field name="group_id" optional="show"/>
-                <field name="website_id" optional="hide"/>
+                <field name="website_scope" optional="show"/>
+                <field name="visibility_conflict" optional="show"/>
+                <field name="reminder"/>
                 <field name="active" widget="boolean_toggle"/>
             </list>
         </field>
@@ -31,6 +37,30 @@
         <field name="model">woow.website.auth.rule</field>
         <field name="arch" type="xml">
             <form>
+                <header>
+                    <button name="action_open_test" type="object" string="Test a URL"
+                            invisible="not id"/>
+                </header>
+                <field name="homepage_pending_ids" invisible="1"/>
+                <div class="alert alert-warning mb-0" role="alert" invisible="not upgrade_notice_text">
+                    <field name="upgrade_notice_text" nolabel="1"/>
+                    <button name="action_dismiss_upgrade_notice" type="object"
+                            string="I have checked it" class="btn-link" invisible="homepage_pending_ids"/>
+                    <button name="action_dismiss_upgrade_notice" type="object"
+                            string="Confirm: apply to the homepage too" class="btn-link"
+                            invisible="not homepage_pending_ids or (page_type == 'dynamic' and auth_mode != 'signed_in')"
+                            confirm="People who do not meet this rule will no longer be able to open the homepage. Continue?"/>
+                    <button name="action_dismiss_upgrade_notice" type="object"
+                            string="Confirm: apply to the homepage too" class="btn-link"
+                            invisible="not homepage_pending_ids or page_type != 'dynamic' or auth_mode == 'signed_in'"
+                            confirm="People who are not in the group of this rule, including administrators, will no longer be able to open the homepage. Continue?"/>
+                </div>
+                <div class="alert alert-warning mb-0" role="alert" invisible="not visibility_warning">
+                    <field name="visibility_warning" nolabel="1"/>
+                </div>
+                <div class="alert alert-info mb-0" role="alert" invisible="not setting_hint">
+                    <field name="setting_hint" nolabel="1"/>
+                </div>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
                         <field name="active" widget="boolean_button"
@@ -40,14 +70,22 @@
                         <group string="General Settings">
                             <field name="name"/>
                             <field name="sequence"/>
-                            <field name="website_id"/>
+                            <field name="website_id" placeholder="All websites"/>
                         </group>
                         <group string="Page Settings">
                             <field name="page_type"/>
-                            <field name="path_prefix"
+                            <div class="text-muted" colspan="2" invisible="page_type != 'dynamic'">
+                                Protects an address and everything below it. Example: /shop also covers /shop/cart and every product.
+                            </div>
+                            <div class="text-muted" colspan="2" invisible="page_type != 'static'">
+                                Protects one single page made with the website editor. Example: "About Us" or the homepage.
+                            </div>
+                            <field name="path_prefix" placeholder="/shop"
                                    invisible="page_type != 'dynamic'"
                                    required="page_type == 'dynamic'"/>
                             <field name="website_page_id"
+                                   context="{'woow_show_website': True, 'active_test': True}"
+                                   domain="website_id and [('website_id', 'in', [False, website_id])] or []"
                                    invisible="page_type != 'static'"
                                    required="page_type == 'static'"/>
                         </group>
@@ -64,11 +102,14 @@
                         </group>
                         <group string="Deny Action">
                             <field name="deny_action"/>
-                            <field name="redirect_url"
+                            <field name="redirect_url" placeholder="/membership/upgrade"
                                    invisible="deny_action != 'redirect_custom'"
                                    required="deny_action == 'redirect_custom'"/>
                         </group>
                     </group>
+                    <p class="text-muted">
+                        Rules protect website pages only. Images, attachments, the backend and API addresses are not protected by these rules, even when they are used on a protected page.
+                    </p>
                 </sheet>
             </form>
         </field>
@@ -100,6 +141,10 @@
                 <filter string="Multiple Groups" name="multi_group"
                         domain="[('auth_mode', '=', 'multi_group')]"/>
                 <separator/>
+                <filter string="Active or Needs Review" name="current"
+                        domain="['|', ('active', '=', True), ('upgrade_notice', '!=', False)]"/>
+                <filter string="Needs Review After Upgrade" name="upgrade_notice"
+                        domain="[('upgrade_notice', '!=', False)]"/>
                 <filter string="Archived" name="inactive"
                         domain="[('active', '=', False)]"/>
                 <group expand="0" string="Group By">
@@ -121,6 +166,8 @@
         <field name="name">Auth Rules</field>
         <field name="res_model">woow.website.auth.rule</field>
         <field name="view_mode">list,form</field>
+        <!-- 預設也列出升級時停用、等管理員確認的規則 -->
+        <field name="context">{'active_test': False, 'search_default_current': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 Create your first access rule
