@@ -21,6 +21,17 @@ class TestTranslations(HttpCase):
             self.assertEqual(field['string'], label)
             self.assertEqual(dict(field['selection'])['dynamic'], option)
 
+    def test_app_list_texts(self):
+        # Odoo 匯出翻譯時不會帶出這三項，重新產生翻譯檔時容易漏掉
+        module = self.env.ref('base.module_woow_website_auth')
+        for lang, name, summary, description in [
+                ('en_US', 'Woow Website Auth', 'Centralized access control', 'Centralized access control'),
+                ('zh_TW', 'Woow 網站存取控制', '網站頁面統一存取控制', '會員')]:
+            texts = module.with_context(lang=lang)
+            self.assertEqual(texts.shortdesc, name)
+            self.assertIn(summary, texts.summary)
+            self.assertIn(description, texts.description)
+
     def test_validation_message(self):
         for lang, text in [('en_US', 'URL prefix must start with /.'), ('zh_TW', 'URL 前綴必須以「/」開頭。')]:
             with self.assertRaisesRegex(ValidationError, text):

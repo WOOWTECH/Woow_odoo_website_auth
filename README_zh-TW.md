@@ -27,7 +27,7 @@
   <img src="https://img.shields.io/badge/Python-3.10+-blue?logo=python" alt="Python 3.10+"/>
   <img src="https://img.shields.io/badge/License-LGPL--3-green" alt="License"/>
   <img src="https://img.shields.io/badge/測試-25%2F25%20通過-brightgreen" alt="Tests"/>
-  <img src="https://img.shields.io/badge/版本-18.0.1.4.0-blue" alt="Version"/>
+  <img src="https://img.shields.io/badge/版本-18.0.1.4.1-blue" alt="Version"/>
 </p>
 
 ---
@@ -578,6 +578,10 @@ sequence=20  /appointment/vip  → group: Gold Member
 ---
 
 ## 更新日誌
+
+### v18.0.1.4.1 (2027-01-02)
+
+- 補回應用程式清單的繁體中文名稱、摘要與說明
 
 ### v18.0.1.4.0 (2027-01-02) — 規則套用範圍與易用性
 

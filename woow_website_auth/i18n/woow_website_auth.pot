@@ -1118,3 +1118,21 @@ msgid ""
 "Your account does not have permission to access this page.<br/>\n"
 "                        To request access, please contact the administrator."
 msgstr ""
+
+#. module: woow_website_auth
+#: model:ir.module.module,shortdesc:base.module_woow_website_auth
+msgid "Woow Website Auth"
+msgstr ""
+
+#. module: woow_website_auth
+#: model:ir.module.module,summary:base.module_woow_website_auth
+msgid "Centralized access control for website pages"
+msgstr ""
+
+#. module: woow_website_auth
+#: model:ir.module.module,description:base.module_woow_website_auth
+msgid ""
+"\n"
+"Centralized access control for the dynamic and static pages of membership websites.\n"
+"Administrators manage the access rules of all pages from the backend.\n"
+msgstr ""

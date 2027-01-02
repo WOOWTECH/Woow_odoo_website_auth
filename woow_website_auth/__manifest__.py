@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'Woow Website Auth',
-    'version': '18.0.1.4.0',
+    'version': '18.0.1.4.1',
     'category': 'Website',
     'summary': 'Centralized access control for website pages',
     'description': """
