@@ -137,3 +137,25 @@ class TestListing(PageRuleCase):
         self.authenticate(None, None)
         rule.active = False
         self.assertEqual(self._autocomplete('Zyxsecretword', 'blog_posts_only')['results_count'], 13)
+
+    def test_protected_blog_name_is_hidden(self):
+        """部落格沒有 website_url 欄位：名稱也不可以出現在沒權限的人的自動完成"""
+        if 'blog.blog' not in self.env:
+            self.skipTest('website_blog is not installed')
+        hidden, _shown = self.env['blog.blog'].create([{'name': 'Qzxblogword Zqhidden'}, {'name': 'Qzxblogword Zqshown'}])
+        slug = self.env['ir.http']._slug(hidden)
+        self.assertEqual(self._autocomplete('Qzxblogword', 'blogs_only')['results_count'], 2)
+        for prefix in ('/blog/%s' % slug, '/blog/%s' % hidden.id):
+            rule = self._dyn(prefix)
+            for search_type in ('blogs', 'blogs_only', 'all'):
+                with self.subTest(prefix=prefix, search_type=search_type):
+                    found = self._autocomplete('Qzxblogword', search_type)
+                    self.assertEqual(found['results_count'], 1)
+                    self.assertNotIn('zqhidden', str(found).lower())
+                    self.assertIn('zqshown', str(found).lower())
+                    # 沒有輸入搜尋字時也不列出名稱
+                    self.assertNotIn('zqhidden', str(self._autocomplete('', search_type)).lower())
+            self.authenticate('wauth_pg_portal', 'wauth_pg_portal')
+            self.assertEqual(self._autocomplete('Qzxblogword', 'blogs_only')['results_count'], 2)
+            self.authenticate(None, None)
+            rule.active = False
